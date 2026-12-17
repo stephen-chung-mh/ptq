@@ -1,0 +1,77 @@
+{
+  "release_tag": "v0.5422-qwen3-1.7b-q10",
+  "problem_url": "https://rstation.ai/problems/post_training_quantization",
+  "discussion_url": "https://rstation.ai/r/post_training_quantization/posts/104",
+  "artifact": {
+    "filename": "qwen3-1.7b-q10-quarot-0.5422.safetensors",
+    "format": "qwen3_q10_quarot_v1",
+    "base_model": "Qwen/Qwen3-1.7B",
+    "file_size_bytes": 242413736,
+    "sha256": "22cb9eb56f7006b85f2d88e999392fc919da23f8e823c674d696861f9845c153",
+    "group_size": 128,
+    "vocab_size": 151669,
+    "quarot_r1": true,
+    "unrotated_vocab": false,
+    "tied_vocab": true,
+    "byte_census": {
+      "body_signs_bytes": 176160768,
+      "body_scales_bytes": 22020096,
+      "vocab_bytes": 43680672,
+      "norm_bytes": 495616,
+      "total_payload_bytes": 242357152
+    },
+    "export_parity": {
+      "max_abs_weight_diff": 0.0,
+      "max_abs_logit_diff": 0.0
+    }
+  },
+  "verified_metrics": {
+    "hard_kl_4domain": 0.5422482281895196,
+    "native_logit_parity_max_abs": 0.0,
+    "groups_checked": 13436752,
+    "group_violations": 0,
+    "by_domain": {
+      "c4_val": {
+        "sink_kl": 0.5236732927195086,
+        "krylov_ppl": 31.91978310576458,
+        "ppl_tfit": 29.9325,
+        "t_fit_mean": 1.1446
+      },
+      "wikitext2_val": {
+        "sink_kl": 0.7023727538749739,
+        "krylov_ppl": 23.686199528615354,
+        "ppl_tfit": 21.8257,
+        "t_fit_mean": 1.1662
+      },
+      "gsm8k_val": {
+        "sink_kl": 0.4673045216043938,
+        "result_digit_kl": 0.2324163881605739,
+        "result_digit_argmax_agree": 0.9163013152650459
+      },
+      "mmlu_val": {
+        "sink_kl": 0.47564234455920207
+      }
+    },
+    "discrete_2048w_ppl": {
+      "c4_256w": 24.235207310325194,
+      "wt2_146w": 21.54472300434071
+    },
+    "gsm807_pre_sft_cap512": {
+      "num_correct": 133,
+      "num_questions": 807,
+      "exact_match_pct": 16.4808,
+      "num_capped": 79,
+      "capped_pct": 9.7893
+    },
+    "activation_nsr": {
+      "L0": {"q_proj": 3.265, "down_proj": 1.097},
+      "L14": {"q_proj": 2.955, "down_proj": 1.081},
+      "L27": {"q_proj": 3.990, "down_proj": 1.337}
+    },
+    "baldassi_hamming_curvature": {
+      "eps_0.001": {"delta_kl_mean": 0.00470, "kappa_ham_mean": 1.139, "kappa_ham_std": 0.323},
+      "eps_0.005": {"delta_kl_mean": 0.02818, "kappa_ham_mean": 1.522, "kappa_ham_std": 0.150},
+      "eps_0.010": {"delta_kl_mean": 0.06176, "kappa_ham_mean": 1.585, "kappa_ham_std": 0.102}
+    }
+  }
+}
