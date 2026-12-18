@@ -40,7 +40,7 @@ TEACHER = MODELS / "Qwen3-1.7B"
 BONSAI = MODELS / "Bonsai-1.7B/Bonsai-1.7B-Q1_0.gguf"
 BONSAI_FILE_BYTES = 248_302_272
 BONSAI_PAYLOAD_BYTES = 242_357_152
-POOL_DATA = ROOT / "pool-workspace/data" if (ROOT / "pool-workspace/data").is_dir() else ROOT / "data"
+POOL_DATA = ROOT / "data"
 DOMAINS = ("c4_val", "wikitext2_val", "gsm8k_val", "mmlu_val")
 
 

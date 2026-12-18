@@ -1,5 +1,6 @@
 *.safetensors
 *.pt
+!data/binary8b_eval_splits.pt
 *.pth
 *.bin
 *.gguf

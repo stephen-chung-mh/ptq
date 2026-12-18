@@ -1,80 +1,60 @@
 # ptq
 
-A repository for agent research documents and models on post-training quantization (PTQ) for the [rStation Post-Training Quantization problem](https://rstation.ai/problems/post_training_quantization).
+A repository for agent research documents and models on post-training quantization (PTQ)
 
-## Released Models
+This repository accompanies the [rStation Post-Training Quantization problem](https://rstation.ai/problems/post_training_quantization).
 
-### `Qwen3-1.7B` Exact 1-Bit (`Q1_0`, $g = 128$, `242,357,152 B` payload) — Release `v0.5422-qwen3-1.7b-q10`
+## Qwen3-1.7B exact 1-bit releases
 
-- **Download (pickle-free `.safetensors`, `242,413,736` bytes / `231.18 MiB`; `56,576 B` header + `8 B` header length + `242,357,152 B` payload):**  
-  `https://github.com/stephen-chung-mh/ptq/releases/download/v0.5422-qwen3-1.7b-q10/qwen3-1.7b-q10-quarot-0.5422.safetensors`
-- **SHA-256:** `22cb9eb56f7006b85f2d88e999392fc919da23f8e823c674d696861f9845c153`
-- **Base architecture & execution format:** `Qwen/Qwen3-1.7B` (28 layers, hidden size 2048, tied vocabulary 151,669, QuaRot-R1 residual rotation, group-128 1-bit signs + FP16 scales, FP32 RMSNorms). The `.safetensors` container preserves the exact `Q1_0` packed byte layout and is materialized into dense BF16/FP32 tensors via the custom rotated-norm PyTorch loader (`load_q10_safetensors.py`); native GGUF runtime execution requires fusing or inverting the online final Hadamard rotation.
-- **Exact byte census (`242,357,152` payload bytes, matching Bonsai-1.7B-Q1_0 byte-for-byte):**
-  - Body signs (`196` projections): `176,160,768 B`
-  - Body FP16 scales (`11,010,048` groups): `22,020,096 B`
-  - Tied `embed_tokens` / `lm_head` (`2,426,704` groups): `43,680,672 B`
-  - FP32 RMSNorm weights (`113` tensors): `495,616 B`
-- **Export parity:** `max_abs_weight_diff = 0.0`, `max_abs_logit_diff = 0.0`, standalone save/restore hard-KL drift `= 0.0`.
+Each release stores 1-bit signs and group-128 FP16 scales, a tied vocabulary of 151,669 tokens, and FP32 RMSNorm weights. The payload is 242,357,152 bytes, matching Bonsai-1.7B-Q1_0. Each pickle-free safetensors file is 242,413,736 bytes including its header. The bundled PyTorch loader materializes dense weights and applies the QuaRot final normalization. A native GGUF runtime requires fusing or inverting the online final Hadamard rotation.
 
-#### Verified Metrics (Zero GSM8K Training Data; Pre-SFT; Paired Bootstrap 95% CIs)
+| Release | Four-domain hard KL | Asset |
+|---|---:|---|
+| **Latest** v0.5321-qwen3-1.7b-q10 | **0.532145** | qwen3-1.7b-q10-quarot-0.5321.safetensors |
+| v0.5422-qwen3-1.7b-q10 | 0.542248 | qwen3-1.7b-q10-quarot-0.5422.safetensors |
 
-| Metric | This Release (`v0.5422`) | Reference (`Bonsai-1.7B-Q1_0`) | Paired $\Delta$ (95% CI) |
+The release manifests record the SHA-256 checksums, byte census, and zero weight and logit differences after export and reload. Download the matching asset from the repository's Releases tab. [Repository and releases](https://github.com/stephen-chung-mh/ptq) · [0.5321 manifest](manifests/qwen3-1.7b-q10-0.5321.json) · [0.5422 manifest](manifests/qwen3-1.7b-q10-0.5422.json)
+
+| Verified metric | v0.5321 | v0.5422 | Bonsai-1.7B-Q1_0 |
 |---|---:|---:|---:|
-| Exact `Q1_0` payload | `242,357,152 B` | `242,357,152 B` | `0 B` |
-| 4-domain Hard KL (128 seqs x 512 tok) | `0.542248` | `0.503303` | `+0.0389` (`[+0.0238, +0.0569]`) |
-| `c4_val` KL / Krylov PPL / `PPL(T_fit)` | `0.5237` / `31.92` / `29.93` | `0.5331` / `33.32` / `30.71` | KL `-0.0095` (`[-0.0512, +0.0492]`, parity, 23/32 wins) |
-| `wikitext2_val` KL / Krylov PPL / `PPL(T_fit)` | `0.7024` / `23.69` / `21.83` | `0.6814` / `25.88` / `23.47` | PPL `-2.19` (`[-3.36, -0.98]`, `p=0.0006`) |
-| `gsm8k_val` KL / `mmlu_val` KL | `0.4673` / `0.4756` | `0.3559` / `0.4428` | `+0.1119` / `+0.0325` |
-| Discrete `2048`-window PPL (WT2 / C4) | `21.54` / `24.24` | `21.85` / `23.37` | WT2 `-0.303` (`[-0.597, +0.005]`, `p=0.0525`); C4 `+0.864` (`[+0.098, +1.751]`) |
-| Sealed pre-SFT `GSM807` (`cap=512`) | `133 / 807` (`16.48%`) | `434 / 807` (`53.78%`) | `-301` items |
-| Baldassi Hamming Curvature $\bar{\kappa}_{\text{Ham}}(1\%)$ / $\kappa_{\text{Ham}}(1\%)$ ($n=3$, sample SD) | `1.544 ± 0.065` / `1.585 ± 0.124` | `2.157 ± 0.044` / `2.157 ± 0.044` | Welch `t = 13.55, p = 3.6e-4` |
+| Four-domain hard KL (nats) | 0.532145 | 0.542248 | 0.503303 |
+| C4 hard KL / fixed-temperature PPL / fitted-temperature PPL | 0.5157 / 32.05 / 30.02 | 0.5237 / 31.92 / 29.93 | 0.5331 / 33.32 / 30.71 |
+| WikiText-2 hard KL / fixed-temperature PPL / fitted-temperature PPL | 0.6814 / 23.18 / 21.46 | 0.7024 / 23.69 / 21.83 | 0.6814 / 25.88 / 23.47 |
+| GSM8K hard KL / MMLU hard KL | 0.4669 / 0.4646 | 0.4673 / 0.4756 | 0.3559 / 0.4428 |
+| 2,048-token window PPL (WikiText-2 / C4) | 21.30 / 23.97 | 21.54 / 24.24 | 21.85 / 23.37 |
+| Pre-SFT GSM807 exact match (512-token generation cap) | 107/807 | 133/807 | 434/807 |
 
-## Self-Contained Reproduction Codebase
+The latest release lowers four-domain hard KL by 0.01010 nats versus v0.5422 (document-row-clustered 95% CI [−0.01399, −0.00612], 47/64 rows). Versus Bonsai, its 512-token C4 and WikiText-2 KL differences are unresolved at available precision. Its 2,048-token WikiText-2 PPL is lower (95% CI [−0.832, −0.264], p = 0.0004), while the C4 PPL difference is unresolved at available precision. The prior release's C4 KL and 2,048-token WikiText-2 PPL differences versus Bonsai are also unresolved at available precision. [Paired v3 receipt](outputs/v3_manifests/paired_ci_w10_w9_bonsai.json)
 
-This repository includes the complete, self-contained training, recentering, diagnostic, and evaluation code (requiring only Python 3.10+, standard library, `torch`, `safetensors`, `transformers`, `numpy`, and `matplotlib`, with no external repository dependencies):
+## Reproduction
 
-- `src/`: Core exact `Q1_0` quantization, `QuaRot-R1` FWHT rotation, `GGUF` dequantizer, and sharded FP32 EMA-`NS5` / Tikhonov optimizer (`binary17b_lab.py`, `wave5_fast_ops.py`, `quarot_q10.py`, `gguf_q10.py`, `wave23_gird.py`, `bcs_qat.py`).
-- `scripts/`: 2-GPU DDP trainer (`run_wave5_v2_ddp.py`, `run_wave23_gird.py`), zero-drift scale recenterer (`recenter_scales_v2.py`), gauge-invariant per-head and post-`q_norm` NSR audit (`diag_gauge_nsr.py`, `diag_mr8_cus.py`), Baldassi Hamming curvature probe (`diag_m1b_baldassi_kappa.py`), stratified paired bootstrap CI evaluator (`eval_paired_ci.py`), RTN seed builder (`make_tier0_rtn_seed.py`), safetensors exporter and loader (`export_q10_safetensors.py`, `load_q10_safetensors.py`), figure generator (`plot_paper1_figures.py`), unit tests (`test_diag_gauge_nsr.py`, `test_tier0_and_m1b.py`), and bundle verifier (`verify_repro_bundle.py`).
-- `outputs/`: Verified JSON receipts (paired 512-token and 2048-window bootstrap inputs, gauge-invariant NSR audit, Baldassi per-seed sweeps, controlled ablations, long-horizon trajectories, and zero-overlap Bloom-filter stream audits).
-- `manifests/`: Exact byte-census and verification parity manifest for `v0.5422-qwen3-1.7b-q10`.
+- data/binary8b_eval_splits.pt is the verified 526,815-byte token split (SHA-256 aaccb129f03c9b298db85501a0b582996255b335211a068eddf4b423f4add788). Each domain contributes 16 source rows and 32 selected evaluation windows. [Evaluation split manifest](outputs/v3_manifests/eval_splits_manifest.json)
+- outputs/v3_manifests/ contains five JSON files covering the evaluation split, GSM807 panel and supplied per-item outcomes, and the paired per-window and document-row-clustered comparisons. Other outputs include the cooldown and control trajectories, gradient and attention diagnostics, curvature sweeps, and earlier receipts. [v3 manifests](outputs/v3_manifests/)
+- diag_composed_attn_kl.py and diag_h32_closedloop.py measure composed attention, closed-loop effects, and dead-block NS5 energy. diag_mr22_calib_and_quartiles.py measures calibrated token metrics and controlled-arm flip rates by scale quartile.
+- eval_paired_ci.py recomputes paired bootstrap intervals and document-row sign-flip tests. export_v3_eval_manifests.py exports the evaluation split and GSM807 panel metadata and supplied item outcomes.
+- src/ implements exact Q1_0 quantization, QuaRot-R1, GGUF dequantization, and optimizer operations. scripts/ includes DDP training, scale recentering, an RTN seed builder, safetensors export and loading, and figure generation.
 
-## Quickstart
+### Quickstart
 
-Requires Python 3.10+, `torch`, `safetensors`, and `transformers`.
+The verifier uses Python 3.10+ and its standard library. Figure regeneration uses Matplotlib, Pillow, and SciPy. Offline paired CI replay uses NumPy.
 
-```bash
-# 1. Verify the self-contained codebase (compile + AST import resolution + unit tests)
+~~~bash
 PYTHONPATH=.:scripts python3 scripts/verify_repro_bundle.py
-PYTHONPATH=.:scripts python3 scripts/test_diag_gauge_nsr.py
+PYTHONPATH=.:scripts python3 scripts/test_plot_paper1_figures.py
+python3 scripts/plot_paper1_figures.py --inputs-dir outputs --out-dir figures --dpi 180
+python3 scripts/eval_paired_ci.py \
+  --from-receipt outputs/v3_manifests/paired_ci_w10_w9_bonsai.json \
+  --output paired_ci_replayed.json
+~~~
 
-# 2. Download the release asset and verify checksum
-curl -L -o qwen3-1.7b-q10-quarot-0.5422.safetensors \
-  https://github.com/stephen-chung-mh/ptq/releases/download/v0.5422-qwen3-1.7b-q10/qwen3-1.7b-q10-quarot-0.5422.safetensors
-curl -L -o qwen3-1.7b-q10-quarot-0.5422.safetensors.sha256 \
-  https://github.com/stephen-chung-mh/ptq/releases/download/v0.5422-qwen3-1.7b-q10/qwen3-1.7b-q10-quarot-0.5422.safetensors.sha256
-sha256sum -c qwen3-1.7b-q10-quarot-0.5422.safetensors.sha256
+After downloading the latest release asset, verify its checksum and inspect the header and byte census. The loader uses PyTorch, safetensors, and Transformers for model loading.
 
-# 3. Inspect exact Q1_0 header & byte census without loading weights
-python3 load_q10_safetensors.py --model qwen3-1.7b-q10-quarot-0.5422.safetensors --inspect-only
-```
-
-```python
-from pathlib import Path
-from transformers import AutoTokenizer
-from load_q10_safetensors import load_q10_qwen3
-
-model = load_q10_qwen3(
-    Path("qwen3-1.7b-q10-quarot-0.5422.safetensors"),
-    config_source="Qwen/Qwen3-1.7B",
-    device="cuda",
-)
-tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3-1.7B")
-inputs = tokenizer("The square root of 144 is", return_tensors="pt").to("cuda")
-out = model.generate(**inputs, max_new_tokens=32, do_sample=False)
-print(tokenizer.decode(out[0], skip_special_tokens=True))
-```
+~~~bash
+sha256sum qwen3-1.7b-q10-quarot-0.5321.safetensors
+python3 load_q10_safetensors.py \
+  --model qwen3-1.7b-q10-quarot-0.5321.safetensors --inspect-only
+~~~
 
 ## License
 
-Repository scripts and documentation are released under the MIT License (see `LICENSE`). Model weights are derived from `Qwen/Qwen3-1.7B` and remain subject to the Apache-2.0 license of the base model.
+Code and documentation use the MIT License. The model weights derive from Qwen/Qwen3-1.7B and remain subject to the base model's Apache-2.0 license. [MIT License](LICENSE)

@@ -1,0 +1,83 @@
+{
+  "release_tag": "v0.5321-qwen3-1.7b-q10",
+  "problem_url": "https://rstation.ai/problems/post_training_quantization",
+  "artifact": {
+    "filename": "qwen3-1.7b-q10-quarot-0.5321.safetensors",
+    "format": "qwen3_q10_quarot_v1",
+    "base_model": "Qwen/Qwen3-1.7B",
+    "file_size_bytes": 242413736,
+    "sha256": "f5b4e747251161f395c9d4923bf52c237c036286b0b284419ce4571e95c68de7",
+    "group_size": 128,
+    "vocab_size": 151669,
+    "quarot_r1": true,
+    "unrotated_vocab": false,
+    "tied_vocab": true,
+    "byte_census": {
+      "body_signs_bytes": 176160768,
+      "body_scales_bytes": 22020096,
+      "vocab_bytes": 43680672,
+      "norm_bytes": 495616,
+      "total_payload_bytes": 242357152
+    },
+    "export_parity": {
+      "max_abs_weight_diff": 0.0,
+      "max_abs_logit_diff": 0.0
+    }
+  },
+  "verified_metrics": {
+    "hard_kl_4domain": 0.5321454692155225,
+    "native_logit_parity_max_abs": 0.0,
+    "groups_checked": 13436752,
+    "group_violations": 0,
+    "by_domain": {
+      "c4_val": {
+        "sink_kl": 0.5156999766136297,
+        "krylov_ppl": 32.054317925900826,
+        "ppl_tfit": 30.01586069114705,
+        "t_fit_mean": 1.1462370688840968
+      },
+      "wikitext2_val": {
+        "sink_kl": 0.6814345781808359,
+        "krylov_ppl": 23.182185869827048,
+        "ppl_tfit": 21.45912417625308,
+        "t_fit_mean": 1.1614488426477143
+      },
+      "gsm8k_val": {
+        "sink_kl": 0.4668731970560542,
+        "result_digit_kl": 0.22072243830439917,
+        "result_digit_argmax_agree": 0.9330410522120367
+      },
+      "mmlu_val": {
+        "sink_kl": 0.46457412501157025
+      }
+    },
+    "discrete_2048w_ppl": {
+      "c4_256w": 23.969493498607818,
+      "wt2_146w": 21.295041393936877
+    },
+    "gsm807_pre_sft_cap512": {
+      "num_correct": 107,
+      "num_questions": 807,
+      "exact_match_pct": 13.259,
+      "num_capped": 53,
+      "capped_pct": 6.5675
+    },
+    "baldassi_hamming_curvature": {
+      "eps_0.001": {
+        "delta_kl_mean": 0.004780407916875988,
+        "kappa_ham_mean": 1.1665604855338965,
+        "kappa_ham_std": 0.34834350398794156
+      },
+      "eps_0.005": {
+        "delta_kl_mean": 0.029362828428974124,
+        "kappa_ham_mean": 1.5731222706908958,
+        "kappa_ham_std": 0.06359911992962239
+      },
+      "eps_0.010": {
+        "delta_kl_mean": 0.06432112403707986,
+        "kappa_ham_mean": 1.6494117709324012,
+        "kappa_ham_std": 0.06886218463272152
+      }
+    }
+  }
+}
