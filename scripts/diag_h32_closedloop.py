@@ -489,12 +489,36 @@ def dead_energy(matrix, dead):
     return float(energy[dead].sum()) / total if total else None
 
 
+def bucket_alignment_stats(gradient_grouped, direction, masks, group_size):
+    """Measure alignment with the effective gradient within each scale bucket."""
+    dir_grouped = direction.reshape(-1, gradient_grouped.shape[1], group_size)
+    stats = {}
+    for name in ("dead", "q1", "q4"):
+        mask = masks[name]
+        g_b = gradient_grouped[mask].reshape(-1).double()
+        d_b = dir_grouped[mask].reshape(-1).double()
+        count = g_b.numel()
+        if count == 0:
+            stats[name] = {"count": 0, "grad_cos": None, "sign_agree": None}
+            continue
+        denom = float(torch.linalg.vector_norm(g_b) * torch.linalg.vector_norm(d_b))
+        grad_cos = min(1.0, max(-1.0, float(torch.dot(g_b, d_b)) / denom)) if denom else None
+        nz = g_b != 0
+        sign_agree = None
+        if bool(nz.any()):
+            sign_agree = float((torch.sign(g_b[nz]) == torch.sign(d_b[nz])).double().mean())
+        stats[name] = {"count": int(count), "grad_cos": grad_cos, "sign_agree": sign_agree}
+    return stats
+
+
 @torch.no_grad()
 def ghost_metrics(gradient, scales, taus, lab, *, ranks=OVERLAP_RANKS):
     if not torch.isfinite(scales).all() or not bool((scales > 0).all()):
         raise ValueError("Ghost-block scales must be finite and strictly positive")
     median = scales.median()
     dead = scales < 0.02 * median
+    q25, q75 = torch.quantile(scales.flatten().float(), scales.new_tensor((0.25, 0.75), dtype=torch.float32))
+    masks = {"dead": dead, "q1": scales <= q25, "q4": scales >= q75}
     p05, p95 = torch.quantile(scales.flatten(), scales.new_tensor((0.05, 0.95)))
     reference = ns5(gradient, lab)
     reference_norm = torch.linalg.vector_norm(reference)
@@ -506,8 +530,9 @@ def ghost_metrics(gradient, scales, taus, lab, *, ranks=OVERLAP_RANKS):
         "power": {"p05": (scales / median).sqrt(), "p1": scales / median},
     }
     variants = {}
-    sat02_energy = None
+    p1_energy = sat02_energy = None
     grouped = gradient.unflatten(-1, (-1, lab.GROUP_SIZE))
+    bucket_alignment = {"p0": bucket_alignment_stats(grouped, reference, masks, lab.GROUP_SIZE)}
     for family, entries in multipliers.items():
         variants[family] = {}
         for label, weights in entries.items():
@@ -521,13 +546,19 @@ def ghost_metrics(gradient, scales, taus, lab, *, ranks=OVERLAP_RANKS):
             variants[family][label] = {"frob_cos": cosine, "top_k_overlap": overlap}
             if family == "sat" and label == "0.02":
                 sat02_energy = dead_energy(direction, dead)
+                bucket_alignment["sat02"] = bucket_alignment_stats(grouped, direction, masks, lab.GROUP_SIZE)
+            elif family == "power" and label == "p1":
+                p1_energy = dead_energy(direction, dead)
+                bucket_alignment["p1"] = bucket_alignment_stats(grouped, direction, masks, lab.GROUP_SIZE)
     return {
         "median_scale": float(median),
         "p95_p05_ratio": float(p95 / p05),
         "dead_block_frac_tau02": float(dead.double().mean()),
         "dead_grad_energy_frac": dead_energy(gradient, dead),
         "dead_ns5_energy_frac_p0": dead_energy(reference, dead),
+        "dead_ns5_energy_frac_p1": p1_energy,
         "dead_ns5_energy_frac_sat02": sat02_energy,
+        "bucket_alignment": bucket_alignment,
         "variants": variants,
     }
 

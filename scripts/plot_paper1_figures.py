@@ -32,6 +32,8 @@ RED = "#9b2c2c"
 COOLDOWN = "#e6f2f0"
 ASCENT = "#faf0ef"
 SLOT2_REPORTS = ("pb-slot2-unrot-16m.json", "pb-slot2-rot-16m.json")
+GHOST_REPORT = "diag-h32-ns5-ghost-w10cool120.json"
+LEGACY_GHOST_REPORT = "diag-h32-ns5-ghost-w10r2.json"
 DOMAINS = ("c4_val", "wikitext2_val", "gsm8k_val", "mmlu_val")
 
 # Paper 1 Table 2, through the W9 cooled checkpoint.
@@ -42,13 +44,11 @@ COOLED_MILESTONES = (
     (1929.4, 0.5888, 0.5748, 0.7479, 0.5012, 0.5312),
     (2493.2, 0.542248, 0.5237, 0.7024, 0.4673, 0.4756),
 )
-# Paper 1 Table 1b reports bucket gradient cosine. The ghost JSON's
-# frob_cos instead measures whole-update agreement with the p=0 update.
 PROJECTIONS = (
-    ("L14.q", "14", "self_attn.q_proj", (0.402, -0.224, -0.569, -0.688)),
-    ("L14.down", "14", "mlp.down_proj", (0.497, -0.336, -0.677, -0.767)),
-    ("L27.q", "27", "self_attn.q_proj", (0.294, -0.336, -0.354, -0.535)),
-    ("L27.down", "27", "mlp.down_proj", (0.208, -0.233, -0.348, -0.429)),
+    ("L14.q_proj", "14", "self_attn.q_proj"),
+    ("L14.mlp.down_proj", "14", "mlp.down_proj"),
+    ("L27.q_proj", "27", "self_attn.q_proj"),
+    ("L27.mlp.down_proj", "27", "mlp.down_proj"),
 )
 STYLE = {
     "font.family": "DejaVu Sans",
@@ -250,32 +250,54 @@ def figure_one(inputs):
     return fig
 
 
-def polar_hole_punching(ax, inputs):
-    receipt = read_report(inputs / "diag-h32-ns5-ghost-w10r2.json")["ns5_ghost"]
-    projections = [receipt["projections"][layer][path] for _, layer, path, _ in PROJECTIONS]
-    inflation = max(p["dead_ns5_energy_frac_sat02"] / p["dead_ns5_energy_frac_p0"]
-                    for p in projections)
-    values_by_series = zip(*(values for _, _, _, values in PROJECTIONS))
-    ax.axhspan(-0.93, 0, color=ASCENT, lw=0)
+def read_ghost_projections(path):
+    layers = read_report(path)["ns5_ghost"]["projections"]
+    projections = []
+    for label, layer, name in PROJECTIONS:
+        projection = layers.get(layer, {}).get(name, {})
+        if not isinstance(projection.get("bucket_alignment"), dict):
+            raise ValueError(f"{path}: missing bucket_alignment for {label}. "
+                             "Generate a receipt with the updated diag_h32_closedloop.py.")
+        projections.append(projection)
+    return projections
+
+
+def polar_hole_punching(ax, projections):
+    alignments = [p["bucket_alignment"] for p in projections]
+    negative_q1 = sum(value is not None and value < 0
+                      for value in (a["p1"]["q1"]["grad_cos"] for a in alignments))
+    inflation = max((p["dead_ns5_energy_frac_sat02"] / p["dead_ns5_energy_frac_p0"]
+                     for p in projections if p["dead_ns5_energy_frac_p0"]
+                     and p["dead_ns5_energy_frac_sat02"] is not None), default=None)
+    sign_agreements = [a["p0"][bucket]["sign_agree"]
+                       for a in alignments for bucket in ("dead", "q1", "q4")]
+    sign_agreements = [value for value in sign_agreements if value is not None]
+    energy_ratio = f"{inflation:.2f}x" if inflation is not None else "undefined"
+    sign_range = (f"{min(sign_agreements):.1%}–{max(sign_agreements):.1%}"
+                  if sign_agreements else "undefined")
+
+    ax.axhspan(-1, 0, color=ASCENT, lw=0)
     ax.axhline(0, color=DARK, lw=1.1, zorder=3)
     positions = range(len(PROJECTIONS))
     width = 0.19
-    for index, (values, (label, color)) in enumerate(zip(values_by_series, (
-        ("p=0 (Q1)", BLUE), ("p=1 (Q1)", ORANGE),
-        ("p=1 (DEAD)", PURPLE), ("sat02 (DEAD)", RED),
-    ))):
-        ax.bar([pos + (index - 1.5) * width for pos in positions], values,
+    for index, (variant, bucket, label, color) in enumerate((
+        ("p0", "q1", "p=0 (Q1)", BLUE), ("p1", "q1", "p=1 (Q1)", ORANGE),
+        ("p1", "dead", "p=1 (DEAD)", PURPLE), ("sat02", "dead", "sat02 (DEAD)", RED),
+    )):
+        values = [a[variant][bucket]["grad_cos"] for a in alignments]
+        heights = [value if value is not None else math.nan for value in values]
+        ax.bar([pos + (index - 1.5) * width for pos in positions], heights,
                width=width * 0.91, color=color, label=label)
     ax.text(0.98, 0.04, "Net gradient ascent (< 0)", transform=ax.transAxes,
             ha="right", va="bottom", color=RED, fontsize=8.5)
     ax.set_xticks(positions, [label for label, *_ in PROJECTIONS])
-    ax.set(ylabel=r"Gradient–update cosine  $\langle G_{\mathrm{eff}},\ \mathrm{NS5}(\cdot)\rangle$",
-           ylim=(-0.93, 0.61), yticks=[-0.75, -0.5, -0.25, 0, 0.25, 0.5])
+    ax.set(ylabel=r"Gradient-update cosine $\cos(G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$",
+           ylim=(-1, 1), yticks=[-1, -0.5, 0, 0.5, 1])
     panel_title(ax, "A  Empirical Polar Hole-Punching (Corollary 1)")
     panel_legend(ax, columns=4)
-    panel_note(ax, "Standard p=1 drives net gradient ascent in Q1 on 4/4 projections.\n"
-               f"Dead-block NS5 energy rises by up to {inflation:.2f}× under sat02.\n"
-               "Scale-decoupled p=0 restores descent (63.1%–73.8% sign agreement).")
+    panel_note(ax, f"Standard p=1 yields negative Q1 cosine on {negative_q1}/{len(projections)} projections.\n"
+               f"Max dead-block NS5 energy ratio (sat02 / p=0) is {energy_ratio}.\n"
+               f"p=0 sign agreement across DEAD, Q1, and Q4 is {sign_range}.")
 
 
 def quartile_summary(report):
@@ -326,9 +348,15 @@ def controlled_trajectories(ax, inputs):
                f"on {sum(r > 1 for r in ratios)}/{len(ratios)} projections.")
 
 
-def figure_two(inputs):
+def figure_two(inputs, ghost_json=None):
+    if ghost_json is None:
+        ghost_json = inputs / GHOST_REPORT
+        legacy = inputs / LEGACY_GHOST_REPORT
+        if not ghost_json.is_file() and legacy.is_file():
+            ghost_json = legacy
+    projections = read_ghost_projections(ghost_json)
     fig, (left, right) = panels()
-    polar_hole_punching(left, inputs)
+    polar_hole_punching(left, projections)
     controlled_trajectories(right, inputs)
     return fig
 
@@ -357,7 +385,7 @@ def hamming_curvature(ax, inputs):
                     yerr=[p.realized_sd for p in points], fmt=marker, color=color,
                     mfc="white", mew=0.95, ms=4.3, elinewidth=0.9, capsize=1.3, zorder=3)
         at_one_percent[filename] = next(p for p in points if math.isclose(p.eps, 0.01))
-    panel_title(ax, "A  Gauge-invariant Baldassi Hamming curvature")
+    panel_title(ax, r"A  Baldassi Hamming curvature ($\bar{\kappa}$ vs. realized $\kappa$)")
     ax.set(xlabel=r"Weight-flip probability $\epsilon$", ylabel="Curvature (nats)", xlim=(-0.03, 1.14))
     ax.set_xticks([0.1, 0.5, 1.0], ["0.1%", "0.5%", "1.0%"])
     panel_legend(ax, handles=handles)
@@ -418,6 +446,8 @@ def main():
                         help="Directory containing the JSON receipts.")
     parser.add_argument("--out-dir", type=Path, required=True,
                         help="Destination for figure-1.png through figure-3.png.")
+    parser.add_argument("--ghost-json", type=Path,
+                        help="Path to a ghost diagnostic receipt containing bucket_alignment.")
     parser.add_argument("--dpi", type=int, default=180, help="PNG resolution (default: 180).")
     parser.add_argument("--allow-missing-slot2", action="store_true",
                         help="Show a placeholder if either tied-vocabulary receipt is absent.")
@@ -428,7 +458,7 @@ def main():
     with plt.rc_context(STYLE):
         figures = (
             figure_one(args.inputs_dir),
-            figure_two(args.inputs_dir),
+            figure_two(args.inputs_dir, args.ghost_json),
             figure_three(args.inputs_dir, args.allow_missing_slot2),
         )
         for number, fig in enumerate(figures, start=1):

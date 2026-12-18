@@ -1,4 +1,4 @@
-"""Test the figure CLI and curvature statistics using synthetic JSON reports."""
+"""Test the figure CLI, bucket alignment, and curvature using synthetic JSON reports."""
 
 import json
 import math
@@ -17,6 +17,8 @@ import plot_paper1_figures as plot
 PLOT_SCRIPT = Path(__file__).with_name("plot_paper1_figures.py").resolve()
 DOMAINS = ("c4_val", "wikitext2_val", "gsm8k_val", "mmlu_val")
 SLOT2_REPORTS = ("pb-slot2-unrot-16m.json", "pb-slot2-rot-16m.json")
+GHOST_REPORT = "diag-h32-ns5-ghost-w10cool120.json"
+LEGACY_GHOST_REPORT = "diag-h32-ns5-ghost-w10r2.json"
 
 
 def rung_report(points):
@@ -102,11 +104,21 @@ class FigureCliTests(unittest.TestCase):
                       -0.01010, [-0.01399, -0.00612], 47)
         self.write_ci("p1v3-ctrl-33m-paired-ci.json", "p0:p1", -0.01904, [-0.02268, -0.01563], 55)
         layers = {}
-        for _, layer, path, _ in plot.PROJECTIONS:
+        for index, (_, layer, path) in enumerate(plot.PROJECTIONS):
             layers.setdefault(layer, {})[path] = {
-                "dead_ns5_energy_frac_p0": 0.02, "dead_ns5_energy_frac_sat02": 0.13,
+                "dead_ns5_energy_frac_p0": 0.02,
+                "dead_ns5_energy_frac_sat02": (index + 2) * 0.02,
+                "bucket_alignment": {
+                    arm: {bucket: {"count": 128, "grad_cos": cosine, "sign_agree": agreement}
+                          for bucket, (cosine, agreement) in zip(("dead", "q1", "q4"), bucket_values)}
+                    for arm, bucket_values in (
+                        ("p0", ((0.25, (index + 8) / 16), ((index + 2) / 8, 0.7), (0.5, 0.75 + 0.05 * index))),
+                        ("p1", ((-(index + 4) / 8, 0.25), (-(index + 1) / 8, 0.4), (0.6, 0.8))),
+                        ("sat02", ((-(index + 5) / 8, 0.2), (-0.1, 0.45), (0.5, 0.75))),
+                    )
+                },
             }
-        self.write_report("diag-h32-ns5-ghost-w10r2.json", {"ns5_ghost": {"projections": layers}})
+        self.write_report(GHOST_REPORT, {"ns5_ghost": {"projections": layers}})
         self.write_report("p1v3-ctrl-33m-quartile-audit.json", {
             "quartile_audit": {"settings": {"quartile_layers": [14]}, "arms": {
                 arm: {"body_flip_frac": fraction, "layers": {
@@ -137,8 +149,10 @@ class FigureCliTests(unittest.TestCase):
             capture_output=True, text=True, timeout=10,
         )
 
-    def test_renders_three_compact_180_dpi_pngs(self):
-        result = self.run_cli("--dpi", "180")
+    def test_renders_three_compact_180_dpi_pngs_with_ghost_override(self):
+        ghost_path = self.outputs / "custom-ghost.json"
+        (self.outputs / GHOST_REPORT).rename(ghost_path)
+        result = self.run_cli("--dpi", "180", "--ghost-json", str(ghost_path))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         self.assertEqual(sorted(path.name for path in self.figures.iterdir()),
@@ -149,17 +163,66 @@ class FigureCliTests(unittest.TestCase):
                 self.assertAlmostEqual(png.info["dpi"][0], 180, places=1)
                 self.assertLess(path.stat().st_size, 200_000)
 
-    def test_control_annotations_follow_receipts_and_bars_follow_table(self):
+    def test_panel_bars_and_annotations_follow_receipts(self):
         fig = plot.figure_two(self.outputs)
         self.addCleanup(plot.plt.close, fig)
         left, right = fig.axes
-        self.assertEqual(len(left.containers), 4)
-        self.assertEqual([bar.get_height() for bar in left.containers[0]], [0.402, 0.497, 0.294, 0.208])
+        self.assertEqual([[bar.get_height() for bar in series] for series in left.containers], [
+            [0.25, 0.375, 0.5, 0.625],
+            [-0.125, -0.25, -0.375, -0.5],
+            [-0.5, -0.625, -0.75, -0.875],
+            [-0.625, -0.75, -0.875, -1.0],
+        ])
+        self.assertEqual([t.get_text() for t in left.get_xticklabels()],
+                         ["L14.q_proj", "L14.mlp.down_proj", "L27.q_proj", "L27.mlp.down_proj"])
+        self.assertEqual(left.get_ylabel(), r"Gradient-update cosine $\cos(G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$")
         self.assertEqual(list(right.lines[0].get_ydata())[-1], 0.578)
         text = "\n".join(t.get_text() for t in fig.texts)
+        self.assertIn("negative Q1 cosine on 4/4 projections", text)
+        self.assertIn("5.00x", text)
+        self.assertIn("50.0%–90.0%", text)
         self.assertIn("[-0.02268, -0.01563], 55/64 rows", text)
         self.assertIn("2.52% vs. 2.48%", text)
         self.assertIn("1.50×–1.50× on 1/1", text)
+
+    def test_updating_ghost_receipt_changes_bars_and_note(self):
+        report = plot.read_report(self.outputs / GHOST_REPORT)
+        projection = report["ns5_ghost"]["projections"]["14"]["self_attn.q_proj"]
+        alignment = projection["bucket_alignment"]
+        alignment["p1"]["q1"]["grad_cos"] = 0.75
+        alignment["p0"]["dead"]["sign_agree"] = 0.4
+        alignment["p0"]["q4"]["sign_agree"] = 0.95
+        projection["dead_ns5_energy_frac_sat02"] = 0.2
+        self.write_report(GHOST_REPORT, report)
+
+        fig = plot.figure_two(self.outputs)
+        self.addCleanup(plot.plt.close, fig)
+        self.assertEqual(fig.axes[0].containers[1][0].get_height(), 0.75)
+        text = "\n".join(t.get_text() for t in fig.texts)
+        self.assertIn("negative Q1 cosine on 3/4 projections", text)
+        self.assertIn("10.00x", text)
+        self.assertIn("40.0%–95.0%", text)
+
+    def test_missing_bucket_alignment_in_primary_receipt_raises_value_error(self):
+        report = plot.read_report(self.outputs / GHOST_REPORT)
+        self.write_report(LEGACY_GHOST_REPORT, report)
+        del report["ns5_ghost"]["projections"]["27"]["mlp.down_proj"]["bucket_alignment"]
+        self.write_report(GHOST_REPORT, report)
+        with self.assertRaisesRegex(ValueError, r"missing bucket_alignment for L27\.mlp\.down_proj"):
+            plot.figure_two(self.outputs)
+
+    def test_legacy_ghost_receipt_requires_bucket_alignment(self):
+        legacy = self.outputs / LEGACY_GHOST_REPORT
+        (self.outputs / GHOST_REPORT).rename(legacy)
+        fig = plot.figure_two(self.outputs)
+        self.addCleanup(plot.plt.close, fig)
+        self.assertEqual(fig.axes[0].containers[1][0].get_height(), -0.125)
+
+        report = plot.read_report(legacy)
+        del report["ns5_ghost"]["projections"]["14"]["self_attn.q_proj"]["bucket_alignment"]
+        self.write_report(LEGACY_GHOST_REPORT, report)
+        with self.assertRaisesRegex(ValueError, r"missing bucket_alignment for L14\.q_proj"):
+            plot.figure_two(self.outputs)
 
     def test_missing_slot2_requires_explicit_placeholder(self):
         (self.outputs / SLOT2_REPORTS[1]).unlink()
@@ -169,6 +232,8 @@ class FigureCliTests(unittest.TestCase):
         fig = plot.figure_three(self.outputs, allow_missing_slot2=True)
         self.addCleanup(plot.plt.close, fig)
         self.assertFalse(fig.axes[1].axison)
+        self.assertIn(r"A  Baldassi Hamming curvature ($\bar{\kappa}$ vs. realized $\kappa$)",
+                      [t.get_text() for t in fig.texts])
 
     def test_curvature_uses_mask_seed_statistics(self):
         _, points = plot.read_curvature(self.outputs / "m1b-w9-cool120.json")

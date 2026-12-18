@@ -331,6 +331,29 @@ class GhostGradientTests(TorchTests):
         self.assertEqual(diag.ghost_decision(0.98), "B2_SAFE")
         json.dumps(report, allow_nan=False)
 
+    def test_ghost_metrics_bucket_alignment_sign_reversal(self):
+        group_size = self.lab.GROUP_SIZE
+        # Repeated columns give a positive rank-two gradient with one dead group.
+        gradient = torch.tensor([[1.0, 1.0], [0.375, 1.0]]).repeat_interleave(group_size, dim=1)
+        scales = torch.tensor([[1.0, 0.005], [1.5, 2.0]])
+        report = diag.ghost_metrics(gradient, scales, (), self.lab, ranks=(1, 2))
+
+        alignment = report["bucket_alignment"]
+        self.assertEqual(set(alignment), {"p0", "p1", "sat02"})
+        for variant, buckets in alignment.items():
+            self.assertEqual(set(buckets), {"dead", "q1", "q4"})
+            for name, stats in buckets.items():
+                with self.subTest(variant=variant, bucket=name):
+                    same_sign = variant == "p0" or name == "q4"
+                    self.assertEqual(stats["count"], group_size)
+                    self.assertAlmostEqual(stats["grad_cos"], 1.0 if same_sign else -1.0, places=12)
+                    self.assertEqual(stats["sign_agree"], float(same_sign))
+
+        weights = (scales / scales.median()).repeat_interleave(group_size, dim=1)
+        p1_energy = diag.ns5(gradient * weights, self.lab).double().square()
+        self.assertAlmostEqual(report["dead_ns5_energy_frac_p1"],
+                               float(p1_energy[0, group_size:].sum() / p1_energy.sum()), places=12)
+
 
 class CliTests(unittest.TestCase):
     def test_both_diagnostic_modes_can_run_together(self):
