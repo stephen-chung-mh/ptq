@@ -11,7 +11,10 @@ from unittest.mock import patch
 
 from PIL import Image
 
-import plot_paper1_figures as plot
+if __package__:
+    from . import plot_paper1_figures as plot
+else:
+    import plot_paper1_figures as plot
 
 
 PLOT_SCRIPT = Path(__file__).with_name("plot_paper1_figures.py").resolve()
@@ -109,7 +112,10 @@ class FigureCliTests(unittest.TestCase):
                 "dead_ns5_energy_frac_p0": 0.02,
                 "dead_ns5_energy_frac_sat02": (index + 2) * 0.02,
                 "bucket_alignment": {
-                    arm: {bucket: {"count": 128, "grad_cos": cosine, "sign_agree": agreement}
+                    arm: {bucket: {
+                        "count": 128, "grad_cos": cosine, "sign_agree": agreement,
+                        "weighted_cos": cosine / 3, "weighted_ste_cos": cosine / 2,
+                    }
                           for bucket, (cosine, agreement) in zip(("dead", "q1", "q4"), bucket_values)}
                     for arm, bucket_values in (
                         ("p0", ((0.25, (index + 8) / 16), ((index + 2) / 8, 0.7), (0.5, 0.75 + 0.05 * index))),
@@ -168,17 +174,19 @@ class FigureCliTests(unittest.TestCase):
         self.addCleanup(plot.plt.close, fig)
         left, right = fig.axes
         self.assertEqual([[bar.get_height() for bar in series] for series in left.containers], [
-            [0.25, 0.375, 0.5, 0.625],
-            [-0.125, -0.25, -0.375, -0.5],
-            [-0.5, -0.625, -0.75, -0.875],
-            [-0.625, -0.75, -0.875, -1.0],
+            [0.125, 0.1875, 0.25, 0.3125],
+            [-0.0625, -0.125, -0.1875, -0.25],
+            [-0.25, -0.3125, -0.375, -0.4375],
+            [-0.3125, -0.375, -0.4375, -0.5],
         ])
         self.assertEqual([t.get_text() for t in left.get_xticklabels()],
                          ["L14.q_proj", "L14.mlp.down_proj", "L27.q_proj", "L27.mlp.down_proj"])
-        self.assertEqual(left.get_ylabel(), r"Gradient-update cosine $\cos(G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$")
+        self.assertEqual(left.get_ylabel(),
+                         r"Scale-weighted STE alignment $\cos(a \odot G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$")
+        self.assertEqual(left.texts[0].get_text(), "Fixed-scale STE ascent (< 0)")
         self.assertEqual(list(right.lines[0].get_ydata())[-1], 0.578)
         text = "\n".join(t.get_text() for t in fig.texts)
-        self.assertIn("negative Q1 cosine on 4/4 projections", text)
+        self.assertIn("negative Q1 scale-weighted STE alignment on 4/4 projections", text)
         self.assertIn("5.00x", text)
         self.assertIn("50.0%–90.0%", text)
         self.assertIn("[-0.02268, -0.01563], 55/64 rows", text)
@@ -190,6 +198,7 @@ class FigureCliTests(unittest.TestCase):
         projection = report["ns5_ghost"]["projections"]["14"]["self_attn.q_proj"]
         alignment = projection["bucket_alignment"]
         alignment["p1"]["q1"]["grad_cos"] = 0.75
+        alignment["p1"]["q1"]["weighted_ste_cos"] = 0.375
         alignment["p0"]["dead"]["sign_agree"] = 0.4
         alignment["p0"]["q4"]["sign_agree"] = 0.95
         projection["dead_ns5_energy_frac_sat02"] = 0.2
@@ -197,11 +206,23 @@ class FigureCliTests(unittest.TestCase):
 
         fig = plot.figure_two(self.outputs)
         self.addCleanup(plot.plt.close, fig)
-        self.assertEqual(fig.axes[0].containers[1][0].get_height(), 0.75)
+        self.assertEqual(fig.axes[0].containers[1][0].get_height(), 0.375)
         text = "\n".join(t.get_text() for t in fig.texts)
-        self.assertIn("negative Q1 cosine on 3/4 projections", text)
+        self.assertIn("negative Q1 scale-weighted STE alignment on 3/4 projections", text)
         self.assertIn("10.00x", text)
         self.assertIn("40.0%–95.0%", text)
+
+    def test_alignment_metric_labels_match_the_selected_quantity(self):
+        for metric, ylabel, annotation in (
+            ("weighted_cos", r"Scale-metric STE cosine", "Fixed-scale STE ascent (< 0)"),
+            ("grad_cos", r"Unweighted direction cosine $\cos(G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$",
+             "Unweighted direction reversal (< 0)"),
+        ):
+            with self.subTest(metric=metric):
+                fig = plot.figure_two(self.outputs, alignment_metric=metric)
+                self.addCleanup(plot.plt.close, fig)
+                self.assertEqual(fig.axes[0].get_ylabel(), ylabel)
+                self.assertEqual(fig.axes[0].texts[0].get_text(), annotation)
 
     def test_missing_bucket_alignment_in_primary_receipt_raises_value_error(self):
         report = plot.read_report(self.outputs / GHOST_REPORT)
@@ -214,9 +235,20 @@ class FigureCliTests(unittest.TestCase):
     def test_legacy_ghost_receipt_requires_bucket_alignment(self):
         legacy = self.outputs / LEGACY_GHOST_REPORT
         (self.outputs / GHOST_REPORT).rename(legacy)
+        report = plot.read_report(legacy)
+        for projection in report["ns5_ghost"]["projections"].values():
+            for entry in projection.values():
+                for variant in entry["bucket_alignment"].values():
+                    for bucket in variant.values():
+                        bucket.pop("weighted_cos", None)
+                        bucket.pop("weighted_ste_cos", None)
+        self.write_report(LEGACY_GHOST_REPORT, report)
         fig = plot.figure_two(self.outputs)
         self.addCleanup(plot.plt.close, fig)
         self.assertEqual(fig.axes[0].containers[1][0].get_height(), -0.125)
+        self.assertEqual(fig.axes[0].get_ylabel(),
+                         r"Unweighted direction cosine $\cos(G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$")
+        self.assertEqual(fig.axes[0].texts[0].get_text(), "Unweighted direction reversal (< 0)")
 
         report = plot.read_report(legacy)
         del report["ns5_ghost"]["projections"]["14"]["self_attn.q_proj"]["bucket_alignment"]

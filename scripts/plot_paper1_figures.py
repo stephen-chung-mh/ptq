@@ -262,10 +262,20 @@ def read_ghost_projections(path):
     return projections
 
 
-def polar_hole_punching(ax, projections):
+def polar_hole_punching(ax, projections, metric="weighted_ste_cos"):
     alignments = [p["bucket_alignment"] for p in projections]
+    if metric not in ("weighted_ste_cos", "weighted_cos", "grad_cos"):
+        raise ValueError(f"Unsupported alignment metric {metric!r}")
+    plotted_metric = metric
+    if metric in ("weighted_ste_cos", "weighted_cos") and not any(
+        metric in alignment[variant][bucket]
+        for alignment in alignments
+        for variant in ("p0", "p1", "sat02")
+        for bucket in ("dead", "q1", "q4")
+    ):
+        plotted_metric = "grad_cos"
     negative_q1 = sum(value is not None and value < 0
-                      for value in (a["p1"]["q1"]["grad_cos"] for a in alignments))
+                      for value in (a["p1"]["q1"].get(plotted_metric) for a in alignments))
     inflation = max((p["dead_ns5_energy_frac_sat02"] / p["dead_ns5_energy_frac_p0"]
                      for p in projections if p["dead_ns5_energy_frac_p0"]
                      and p["dead_ns5_energy_frac_sat02"] is not None), default=None)
@@ -284,18 +294,30 @@ def polar_hole_punching(ax, projections):
         ("p0", "q1", "p=0 (Q1)", BLUE), ("p1", "q1", "p=1 (Q1)", ORANGE),
         ("p1", "dead", "p=1 (DEAD)", PURPLE), ("sat02", "dead", "sat02 (DEAD)", RED),
     )):
-        values = [a[variant][bucket]["grad_cos"] for a in alignments]
+        values = [a[variant][bucket].get(plotted_metric) for a in alignments]
         heights = [value if value is not None else math.nan for value in values]
         ax.bar([pos + (index - 1.5) * width for pos in positions], heights,
                width=width * 0.91, color=color, label=label)
-    ax.text(0.98, 0.04, "Net gradient ascent (< 0)", transform=ax.transAxes,
+    if plotted_metric == "grad_cos":
+        ylabel = r"Unweighted direction cosine $\cos(G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$"
+        annotation = "Unweighted direction reversal (< 0)"
+        alignment_name = "unweighted direction cosine"
+    elif plotted_metric == "weighted_cos":
+        ylabel = r"Scale-metric STE cosine"
+        annotation = "Fixed-scale STE ascent (< 0)"
+        alignment_name = "scale-metric STE cosine"
+    else:
+        ylabel = r"Scale-weighted STE alignment $\cos(a \odot G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$"
+        annotation = "Fixed-scale STE ascent (< 0)"
+        alignment_name = "scale-weighted STE alignment"
+    ax.text(0.98, 0.04, annotation, transform=ax.transAxes,
             ha="right", va="bottom", color=RED, fontsize=8.5)
     ax.set_xticks(positions, [label for label, *_ in PROJECTIONS])
-    ax.set(ylabel=r"Gradient-update cosine $\cos(G_{\mathrm{eff}}, \mathrm{NS5}(\cdot))$",
-           ylim=(-1, 1), yticks=[-1, -0.5, 0, 0.5, 1])
+    ax.set(ylabel=ylabel, ylim=(-1, 1), yticks=[-1, -0.5, 0, 0.5, 1])
     panel_title(ax, "A  Empirical Polar Hole-Punching (Corollary 1)")
     panel_legend(ax, columns=4)
-    panel_note(ax, f"Standard p=1 yields negative Q1 cosine on {negative_q1}/{len(projections)} projections.\n"
+    panel_note(ax, f"Standard p=1 yields negative Q1 {alignment_name} on "
+               f"{negative_q1}/{len(projections)} projections.\n"
                f"Max dead-block NS5 energy ratio (sat02 / p=0) is {energy_ratio}.\n"
                f"p=0 sign agreement across DEAD, Q1, and Q4 is {sign_range}.")
 
@@ -348,7 +370,7 @@ def controlled_trajectories(ax, inputs):
                f"on {sum(r > 1 for r in ratios)}/{len(ratios)} projections.")
 
 
-def figure_two(inputs, ghost_json=None):
+def figure_two(inputs, ghost_json=None, alignment_metric="weighted_ste_cos"):
     if ghost_json is None:
         ghost_json = inputs / GHOST_REPORT
         legacy = inputs / LEGACY_GHOST_REPORT
@@ -356,7 +378,7 @@ def figure_two(inputs, ghost_json=None):
             ghost_json = legacy
     projections = read_ghost_projections(ghost_json)
     fig, (left, right) = panels()
-    polar_hole_punching(left, projections)
+    polar_hole_punching(left, projections, metric=alignment_metric)
     controlled_trajectories(right, inputs)
     return fig
 
@@ -448,6 +470,9 @@ def main():
                         help="Destination for figure-1.png through figure-3.png.")
     parser.add_argument("--ghost-json", type=Path,
                         help="Path to a ghost diagnostic receipt containing bucket_alignment.")
+    parser.add_argument("--alignment-metric", choices=("weighted_ste_cos", "weighted_cos", "grad_cos"),
+                        default="weighted_ste_cos",
+                        help="Alignment plotted in Figure 2A (default: weighted_ste_cos).")
     parser.add_argument("--dpi", type=int, default=180, help="PNG resolution (default: 180).")
     parser.add_argument("--allow-missing-slot2", action="store_true",
                         help="Show a placeholder if either tied-vocabulary receipt is absent.")
@@ -458,7 +483,7 @@ def main():
     with plt.rc_context(STYLE):
         figures = (
             figure_one(args.inputs_dir),
-            figure_two(args.inputs_dir, args.ghost_json),
+            figure_two(args.inputs_dir, args.ghost_json, args.alignment_metric),
             figure_three(args.inputs_dir, args.allow_missing_slot2),
         )
         for number, fig in enumerate(figures, start=1):

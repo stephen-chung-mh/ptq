@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import math
+from pathlib import Path
 from types import SimpleNamespace
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import torch
 from torch import nn
@@ -310,6 +313,40 @@ class GhostGradientTests(TorchTests):
         self.assertAlmostEqual(overlap["16"]["right"], 1.0, places=6)
         self.assertIsNone(overlap["64"])
 
+    def test_bucket_alignment_uses_exact_fixed_scale_weighting(self):
+        gradient = torch.tensor([[[1.0], [1.0]]])
+        direction = torch.tensor([[-2.0, 1.0]])
+        scales = torch.tensor([[1.0, 3.0]])
+        masks = {
+            "dead": torch.tensor([[True, True]]),
+            "q1": torch.tensor([[False, False]]),
+            "q4": torch.tensor([[False, False]]),
+        }
+
+        stats = diag.bucket_alignment_stats(gradient, direction, masks, 1, scales)
+        row = stats["dead"]
+        self.assertEqual(row["unweighted_inner"], -1.0)
+        self.assertLess(row["grad_cos"], 0.0)
+        self.assertEqual(row["weighted_inner"], 1.0)
+        self.assertGreater(row["weighted_cos"], 0.0)
+        self.assertGreater(row["weighted_ste_cos"], 0.0)
+        self.assertEqual(row["scale_weighted_sign_agree"], 0.75)
+        for bucket in ("q1", "q4"):
+            self.assertEqual(stats[bucket]["count"], 0)
+            self.assertIsNone(stats[bucket]["unweighted_inner"])
+            self.assertIsNone(stats[bucket]["weighted_inner"])
+            self.assertIsNone(stats[bucket]["weighted_ste_cos"])
+        json.dumps(stats, allow_nan=False)
+
+    def test_finite_ns5_2x2_witness_exposes_the_sign_reversal(self):
+        witness = diag.finite_ns5_2x2_witness(self.lab)
+        by_eps = {row["eps"]: row for row in witness}
+        self.assertTrue(all(row["exact_polar_00"] < 0 for row in witness))
+        self.assertTrue(all(row["exact_polar_negative"] for row in witness))
+        self.assertLess(by_eps[0.0]["ns5_00"], 0.0)
+        self.assertLess(by_eps[0.05]["ns5_00"], 0.0)
+        self.assertGreater(by_eps[0.999]["ns5_00"], 0.25)
+
     def test_dead_gradients_rotate_ns5_subspaces(self):
         gradient = torch.zeros(32, 256)
         dead_rows = torch.arange(16)
@@ -353,6 +390,161 @@ class GhostGradientTests(TorchTests):
         p1_energy = diag.ns5(gradient * weights, self.lab).double().square()
         self.assertAlmostEqual(report["dead_ns5_energy_frac_p1"],
                                float(p1_energy[0, group_size:].sum() / p1_energy.sum()), places=12)
+
+
+class SafetensorsGhostTests(TorchTests):
+    @staticmethod
+    def save_q10_archive(model, path):
+        from safetensors.torch import save_file
+
+        tensors = {}
+        matrix_paths = [
+            f"model.layers.{layer}.{projection}"
+            for layer in range(model.config.num_hidden_layers)
+            for projection in (
+                "self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_attn.o_proj",
+                "mlp.gate_proj", "mlp.up_proj", "mlp.down_proj",
+            )
+        ]
+        matrix_paths.append("model.embed_tokens")
+        shifts = torch.arange(8, dtype=torch.uint8)
+        for name in matrix_paths:
+            weight = model.get_submodule(name).weight.detach().float().cpu()
+            groups = weight.unflatten(1, (-1, 128))
+            scales = groups.abs().mean(-1).clamp_min_(1e-5).half().contiguous()
+            signs = (groups >= 0).reshape(weight.shape[0], -1, 8).to(torch.uint8)
+            packed = (signs << shifts).sum(-1, dtype=torch.uint8).contiguous()
+            tensors[f"{name}.q10_signs"] = packed
+            tensors[f"{name}.q10_scales"] = scales
+
+        norm_paths = [
+            f"model.layers.{layer}.{name}"
+            for layer in range(model.config.num_hidden_layers)
+            for name in ("input_layernorm", "post_attention_layernorm", "self_attn.q_norm", "self_attn.k_norm")
+        ]
+        norm_paths.append("model.norm")
+        for name in norm_paths:
+            tensors[f"{name}.weight"] = model.get_submodule(name).weight.detach().float().cpu().contiguous()
+
+        payload_bytes = sum(tensor.numel() * tensor.element_size() for tensor in tensors.values())
+        metadata = {
+            "format": "qwen3_q10_quarot_v1", "group_size": "128",
+            "quarot_r1": "true", "tied_vocab": "true", "base_model": "synthetic-test",
+            "unrotated_vocab": "false", "vocab_size": str(model.config.vocab_size),
+            "exact_payload_bytes": str(payload_bytes),
+        }
+        save_file(tensors, str(path), metadata=metadata)
+
+    def test_dense_safetensors_candidate_and_ghost_match_q10linear(self):
+        from transformers import Qwen3Config, Qwen3ForCausalLM
+
+        lab, _, _ = diag.gauge.load_lab_stack()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = Qwen3Config(
+                vocab_size=64, hidden_size=128, intermediate_size=256, num_hidden_layers=2,
+                num_attention_heads=4, num_key_value_heads=2, head_dim=32, tie_word_embeddings=True,
+            )
+            teacher_dir = root / "teacher"
+            config.save_pretrained(teacher_dir)
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(31)
+                released = Qwen3ForCausalLM(config).eval()
+                torch.manual_seed(47)
+                teacher = Qwen3ForCausalLM(config).to(torch.bfloat16).eval().requires_grad_(False)
+            archive_path = root / "tiny-q10.safetensors"
+            self.save_q10_archive(released, archive_path)
+
+            args = SimpleNamespace(teacher=teacher_dir)
+            candidate, info, exact_weight, exact_norms = diag.load_candidate(
+                "tiny", archive_path, args, lab, None, None, torch.device("cpu"),
+            )
+            self.assertEqual(info, {"kind": "safetensors_q10", "rotated": True})
+            self.assertIsNone(exact_weight)
+            self.assertIsNone(exact_norms)
+            self.assertEqual(candidate.model.embed_tokens.weight.dtype, torch.bfloat16)
+            candidate = candidate.float()
+            ids = torch.arange(20).reshape(2, 10) % config.vocab_size
+            candidate.config._attn_implementation = "eager"
+            with lab._evaluation_weights(candidate, hard=True), diag.capture_residuals(candidate, (0, 1)) as states:
+                live = candidate.model(
+                    input_ids=ids, use_cache=False, output_attentions=True,
+                ).attentions
+                hidden = lab.final_hidden(candidate, ids)
+                head = lab.head_weight(candidate, hidden.dtype)
+            self.assertTrue(torch.isfinite(hidden).all())
+            self.assertEqual(tuple(head.shape), (config.vocab_size, config.hidden_size))
+            weights = diag.attention_weights(candidate, (0, 1), torch.device("cpu"))
+            for layer, expected in enumerate(live):
+                weights[layer]["rope_cos"] = weights[layer]["rope_cos"][:, :ids.shape[1]]
+                weights[layer]["rope_sin"] = weights[layer]["rope_sin"][:, :ids.shape[1]]
+                actual = diag.attn.composed_attention_probs(states[layer], **weights[layer])[0]
+                torch.testing.assert_close(actual, expected, atol=1e-5, rtol=1e-5)
+
+            windows = {
+                "c4_val": torch.tensor([[1, 2, 3, 4]]),
+                "gsm8k_val": torch.tensor([[5, 6, 7, 8]]),
+            }
+            ghost_args = SimpleNamespace(
+                ghost_seqs=2, eval_splits=root / "unused", teacher=teacher_dir,
+                ghost_student=archive_path, ghost_layers=(0,), ghost_projs=("self_attn.q_proj",),
+                taus=(0.01,),
+            )
+            with patch.object(diag, "read_windows", return_value=(windows, {"c4_val": 0, "gsm8k_val": 0})), \
+                 patch.object(diag, "load_teacher", return_value=teacher):
+                ghost = diag.run_ns5_ghost(ghost_args, lab, object())
+            self.assertEqual(ghost["settings"]["student_format"], "safetensors_q10")
+            self.assertIn("bucket_alignment", ghost["projections"]["0"]["self_attn.q_proj"])
+            self.assertIsNotNone(
+                ghost["projections"]["0"]["self_attn.q_proj"]["bucket_alignment"]["p0"]["q1"]["weighted_ste_cos"]
+            )
+            witness = ghost["witness_2x2_ns5"]
+            self.assertTrue(all(row["exact_polar_00"] < 0 for row in witness))
+
+            equivalent = diag.load_q10_safetensors.load_q10_qwen3(
+                archive_path, teacher_dir, dtype=torch.bfloat16, device="cpu", local_files_only=True,
+            )
+            target_path = "model.layers.0.self_attn.q_proj"
+            dense_target = equivalent.get_submodule(target_path)
+            exact_target_scales = torch.empty((dense_target.out_features, dense_target.in_features // 128))
+            with diag.safe_open(str(archive_path), framework="pt", device="cpu") as archive:
+                exact_target_scales.copy_(
+                    archive.get_tensor(f"{target_path}.q10_scales").float(),
+                )
+            q10_target = lab.Q10Linear(dense_target.weight.detach().float(), "hard_ste")
+            with torch.no_grad():
+                q10_target.s0.copy_(exact_target_scales)
+                q10_target.phi.zero_()
+                grouped_signs = dense_target.weight.detach().float().unflatten(1, (-1, 128)) >= 0
+                q10_target.w_lat.copy_(torch.where(grouped_signs, 1.0, -1.0))
+            q10_target.hard_eval = True
+            equivalent.set_submodule(target_path, q10_target)
+            equivalent.requires_grad_(False).train()
+            inputs = torch.cat(list(windows.values()))
+            with torch.no_grad():
+                teacher_hidden = lab.final_hidden(teacher, inputs)
+                teacher_head = lab.head_weight(teacher, teacher_hidden.dtype)[:diag.VOCAB_SIZE]
+            q10_gradients, _ = diag.collect_effective_gradients(
+                equivalent, inputs, {(0, "self_attn.q_proj"): q10_target},
+                teacher_hidden, teacher_head, lab,
+            )
+            q10_alignment = diag.ghost_metrics(
+                q10_gradients[0, "self_attn.q_proj"], exact_target_scales, ghost_args.taus, lab,
+            )["bucket_alignment"]
+            dense_alignment = ghost["projections"]["0"]["self_attn.q_proj"]["bucket_alignment"]
+            for variant in dense_alignment:
+                for bucket in dense_alignment[variant]:
+                    dense_stats = dense_alignment[variant][bucket]
+                    q10_stats = q10_alignment[variant][bucket]
+                    self.assertEqual(dense_stats["count"], q10_stats["count"])
+                    for metric in (
+                        "grad_cos", "sign_agree", "unweighted_inner", "weighted_inner",
+                        "weighted_cos", "weighted_ste_cos", "scale_weighted_sign_agree",
+                    ):
+                        if dense_stats[metric] is None:
+                            self.assertIsNone(q10_stats[metric])
+                        else:
+                            self.assertAlmostEqual(dense_stats[metric], q10_stats[metric], places=5)
 
 
 class CliTests(unittest.TestCase):

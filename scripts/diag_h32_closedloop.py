@@ -4,21 +4,24 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 import math
 from pathlib import Path
 import re
 from statistics import fmean
 
 import torch
+from safetensors import safe_open
 from torch.nn import functional as F
 
 if __package__:
     from . import diag_composed_attn_kl as attn
     from . import diag_gauge_nsr as gauge
+    from . import load_q10_safetensors
 else:
     import diag_composed_attn_kl as attn
     import diag_gauge_nsr as gauge
+    import load_q10_safetensors
 
 
 SEQ_LEN = attn.SEQ_LEN
@@ -220,6 +223,10 @@ def load_teacher(baseline, path, device):
     return model.to(device).eval().requires_grad_(False)
 
 
+def is_safetensors_path(path):
+    return Path(path).suffix == ".safetensors"
+
+
 def read_windows(baseline, path, domains, per_domain, *, counts=None):
     rows = baseline.read_eval_windows(
         path, seq_len=SEQ_LEN, per_domain=per_domain,
@@ -296,6 +303,13 @@ def load_candidate(label, path, args, lab, gguf, baseline, device):
         model, _, weight = gauge.load_bonsai(gguf, path, args.teacher)
         norms = attn._read_bonsai_norms(gguf, path, args.layers)
         return model, {"kind": "bonsai", "rotated": False}, weight, norms
+    if is_safetensors_path(path):
+        path = Path(path)
+        model = load_q10_safetensors.load_q10_qwen3(
+            path, args.teacher, dtype=torch.bfloat16, device=device, local_files_only=True,
+        )
+        metadata = load_q10_safetensors.inspect_q10_safetensors(path)["metadata"]
+        return model, {"kind": "safetensors_q10", "rotated": metadata.get("quarot_r1") == "true"}, None, None
     model, info, _ = gauge.load_student(baseline, path, args.teacher)
     return model, {"kind": "student", "rotated": bool(info["quarot"])}, None, None
 
@@ -439,9 +453,18 @@ def cap_body_scales(model, lab):
 def collect_effective_gradients(student, inputs, targets, teacher_hidden, teacher_head, lab):
     gradients = {}
     with ExitStack() as stack:
-        stack.enter_context(lab.shared_vocab(student))
+        vocab_context = (lab.shared_vocab(student)
+                         if isinstance(student.model.embed_tokens, lab.Q10TiedVocab) else nullcontext())
+        stack.enter_context(vocab_context)
         for name, module in targets.items():
-            accumulator = module.s0.new_zeros((module.out_features, module.in_features), dtype=torch.float32)
+            if isinstance(module, lab.Q10Linear):
+                accumulator = module.s0.new_zeros(
+                    (module.out_features, module.in_features), dtype=torch.float32,
+                )
+            else:
+                accumulator = torch.zeros(
+                    (module.out_features, module.in_features), dtype=torch.float32, device=module.weight.device,
+                )
             gradients[name] = accumulator
             stack.callback(module.register_forward_hook(effective_weight_gradient_hook(accumulator)).remove)
         hidden = sink_logit_rows(lab.final_hidden(student, inputs)).flatten(0, 1)
@@ -461,6 +484,20 @@ def ns5(matrix, lab):
     norm = torch.linalg.vector_norm(wide, dtype=torch.float32).clamp_min_(1e-30)
     direction = lab._muon_polar(wide, norm).float()
     return direction.T if tall else direction
+
+
+def finite_ns5_2x2_witness(lab, epsilons=(0.0, 0.05, 0.2, 0.5, 0.8, 0.9, 0.95, 0.99, 0.999)):
+    """Compare the exact polar factor with finite-iteration NS5 on a masked 2x2 witness."""
+    witness = []
+    for eps in epsilons:
+        exact_polar_00 = -(1.0 - eps) / math.sqrt((1.0 - eps) ** 2 + 4.0)
+        masked = torch.tensor([[eps, 1.0], [1.0, 1.0]], dtype=torch.float32)
+        ns5_00 = float(ns5(masked, lab)[0, 0])
+        witness.append({
+            "eps": float(eps), "exact_polar_00": exact_polar_00, "ns5_00": ns5_00,
+            "exact_polar_negative": exact_polar_00 < 0.0, "ns5_negative": ns5_00 < 0.0,
+        })
+    return witness
 
 
 def singular_bases(matrix, max_rank):
@@ -489,7 +526,7 @@ def dead_energy(matrix, dead):
     return float(energy[dead].sum()) / total if total else None
 
 
-def bucket_alignment_stats(gradient_grouped, direction, masks, group_size):
+def bucket_alignment_stats(gradient_grouped, direction, masks, group_size, scales=None):
     """Measure alignment with the effective gradient within each scale bucket."""
     dir_grouped = direction.reshape(-1, gradient_grouped.shape[1], group_size)
     stats = {}
@@ -499,15 +536,51 @@ def bucket_alignment_stats(gradient_grouped, direction, masks, group_size):
         d_b = dir_grouped[mask].reshape(-1).double()
         count = g_b.numel()
         if count == 0:
-            stats[name] = {"count": 0, "grad_cos": None, "sign_agree": None}
+            stats[name] = {
+                "count": 0, "grad_cos": None, "sign_agree": None, "unweighted_inner": None,
+                "weighted_inner": None, "weighted_cos": None, "weighted_ste_cos": None,
+                "scale_weighted_sign_agree": None,
+            }
             continue
+        unweighted_inner = float(torch.dot(g_b, d_b))
         denom = float(torch.linalg.vector_norm(g_b) * torch.linalg.vector_norm(d_b))
-        grad_cos = min(1.0, max(-1.0, float(torch.dot(g_b, d_b)) / denom)) if denom else None
+        grad_cos = min(1.0, max(-1.0, unweighted_inner / denom)) if denom else None
         nz = g_b != 0
         sign_agree = None
         if bool(nz.any()):
             sign_agree = float((torch.sign(g_b[nz]) == torch.sign(d_b[nz])).double().mean())
-        stats[name] = {"count": int(count), "grad_cos": grad_cos, "sign_agree": sign_agree}
+        weighted_inner = weighted_cos = weighted_ste_cos = scale_weighted_sign_agree = None
+        if scales is not None:
+            a_b = scales[mask].unsqueeze(-1).expand(-1, group_size).reshape(-1).double()
+            sqrt_a = a_b.sqrt()
+            weighted_inner = float(torch.sum(a_b * g_b * d_b))
+            weighted_cos_denom = float(
+                torch.linalg.vector_norm(sqrt_a * g_b) * torch.linalg.vector_norm(sqrt_a * d_b)
+            )
+            weighted_cos = (
+                min(1.0, max(-1.0, weighted_inner / weighted_cos_denom))
+                if weighted_cos_denom else None
+            )
+            latent_gradient = a_b * g_b
+            weighted_ste_denom = float(
+                torch.linalg.vector_norm(latent_gradient) * torch.linalg.vector_norm(d_b)
+            )
+            weighted_ste_cos = (
+                min(1.0, max(-1.0, weighted_inner / weighted_ste_denom))
+                if weighted_ste_denom else None
+            )
+            if bool(nz.any()):
+                sign_weight = a_b[nz] * g_b[nz].abs()
+                scale_weighted_sign_agree = float(
+                    sign_weight[torch.sign(g_b[nz]) == torch.sign(d_b[nz])].sum()
+                    / sign_weight.sum()
+                )
+        stats[name] = {
+            "count": int(count), "grad_cos": grad_cos, "sign_agree": sign_agree,
+            "unweighted_inner": unweighted_inner, "weighted_inner": weighted_inner,
+            "weighted_cos": weighted_cos, "weighted_ste_cos": weighted_ste_cos,
+            "scale_weighted_sign_agree": scale_weighted_sign_agree,
+        }
     return stats
 
 
@@ -532,7 +605,9 @@ def ghost_metrics(gradient, scales, taus, lab, *, ranks=OVERLAP_RANKS):
     variants = {}
     p1_energy = sat02_energy = None
     grouped = gradient.unflatten(-1, (-1, lab.GROUP_SIZE))
-    bucket_alignment = {"p0": bucket_alignment_stats(grouped, reference, masks, lab.GROUP_SIZE)}
+    bucket_alignment = {
+        "p0": bucket_alignment_stats(grouped, reference, masks, lab.GROUP_SIZE, scales),
+    }
     for family, entries in multipliers.items():
         variants[family] = {}
         for label, weights in entries.items():
@@ -546,10 +621,14 @@ def ghost_metrics(gradient, scales, taus, lab, *, ranks=OVERLAP_RANKS):
             variants[family][label] = {"frob_cos": cosine, "top_k_overlap": overlap}
             if family == "sat" and label == "0.02":
                 sat02_energy = dead_energy(direction, dead)
-                bucket_alignment["sat02"] = bucket_alignment_stats(grouped, direction, masks, lab.GROUP_SIZE)
+                bucket_alignment["sat02"] = bucket_alignment_stats(
+                    grouped, direction, masks, lab.GROUP_SIZE, scales,
+                )
             elif family == "power" and label == "p1":
                 p1_energy = dead_energy(direction, dead)
-                bucket_alignment["p1"] = bucket_alignment_stats(grouped, direction, masks, lab.GROUP_SIZE)
+                bucket_alignment["p1"] = bucket_alignment_stats(
+                    grouped, direction, masks, lab.GROUP_SIZE, scales,
+                )
     return {
         "median_scale": float(median),
         "p95_p05_ratio": float(p95 / p05),
@@ -585,21 +664,35 @@ def run_ns5_ghost(args, lab, baseline):
         head = lab.head_weight(teacher, hidden.dtype)[:VOCAB_SIZE]
     del teacher
 
-    student, _ = baseline.restore_checkpoint_student(
-        args.ghost_student, args.teacher, mode="hard_ste", max_vocab_size=VOCAB_SIZE, hard_eval=True,
-    )
+    safetensors_student = is_safetensors_path(args.ghost_student)
+    if safetensors_student:
+        student = load_q10_safetensors.load_q10_qwen3(
+            args.ghost_student, args.teacher, dtype=torch.bfloat16, device=device, local_files_only=True,
+        )
+    else:
+        student, _ = baseline.restore_checkpoint_student(
+            args.ghost_student, args.teacher, mode="hard_ste", max_vocab_size=VOCAB_SIZE, hard_eval=True,
+        )
     student.requires_grad_(False).train()
     validate_layers(student, args.ghost_layers)
-    cap_body_scales(student, lab)
+    if not safetensors_student:
+        cap_body_scales(student, lab)
     targets = {
         (layer, proj): student.get_submodule(f"model.layers.{layer}.{proj}")
         for layer in args.ghost_layers for proj in args.ghost_projs
     }
     scales = {}
-    for key, module in targets.items():
-        if not isinstance(module, lab.Q10Linear) or (module.mode, module.phase) != ("hard_ste", "hard"):
-            raise ValueError("Each ghost projection must be a hard-phase hard_ste body linear")
-        scales[key] = module.scales().detach().float().clamp_max(BODY_SCALE_MAX)
+    if safetensors_student:
+        with safe_open(str(args.ghost_student), framework="pt", device="cpu") as archive:
+            for layer, proj in targets:
+                scales[layer, proj] = archive.get_tensor(
+                    f"model.layers.{layer}.{proj}.q10_scales",
+                ).float().clamp_max(BODY_SCALE_MAX)
+    else:
+        for key, module in targets.items():
+            if not isinstance(module, lab.Q10Linear) or (module.mode, module.phase) != ("hard_ste", "hard"):
+                raise ValueError("Each ghost projection must be a hard-phase hard_ste body linear")
+            scales[key] = module.scales().detach().float().clamp_max(BODY_SCALE_MAX)
     gradients, sink_kl = collect_effective_gradients(student, ids, targets, hidden, head, lab)
     del student, targets, hidden, head
 
@@ -613,10 +706,12 @@ def run_ns5_ghost(args, lab, baseline):
             "seq_len": SEQ_LEN, "seqs_by_domain": {domain: len(rows) for domain, rows in windows.items()},
             "masked_context_ids": masked_counts, "vocab_size": VOCAB_SIZE, "body_scale_max": BODY_SCALE_MAX,
             "taus": sorted(set(args.taus) | {0.02}), "subspace_ranks": OVERLAP_RANKS,
+            "student_format": "safetensors_q10" if safetensors_student else "pt_checkpoint",
         },
         "sink_kl": sink_kl,
         "projections": projections,
         "decision_flag": ghost_decision(cosine),
+        "witness_2x2_ns5": finite_ns5_2x2_witness(lab),
     }
 
 
