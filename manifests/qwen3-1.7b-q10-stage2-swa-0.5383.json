@@ -1,0 +1,70 @@
+{
+  "release_tag": "v0.5383-qwen3-1.7b-q10-stage2-swa",
+  "problem_url": "https://rstation.ai/problems/post_training_quantization",
+  "artifact": {
+    "filename": "qwen3-1.7b-q10-quarot-stage2-swa-0.5383.safetensors",
+    "format": "qwen3_q10_quarot_v1",
+    "base_model": "Qwen/Qwen3-1.7B",
+    "file_size_bytes": 242413736,
+    "sha256": "17d9f2313ba4dd174bd4d0ececab53f91df89b38ad3b6edaea0a88d7b5c12fbf",
+    "group_size": 128,
+    "vocab_size": 151669,
+    "quarot_r1": true,
+    "unrotated_vocab": false,
+    "tied_vocab": true,
+    "byte_census": {
+      "body_signs_bytes": 176160768,
+      "body_scales_bytes": 22020096,
+      "vocab_bytes": 43680672,
+      "norm_bytes": 495616,
+      "total_payload_bytes": 242357152
+    },
+    "export_parity": {
+      "max_abs_weight_diff": 0.0,
+      "max_abs_logit_diff": 0.0
+    }
+  },
+  "lineage": {
+    "method": "Latent-SWA (alpha=0.75 Stage-2A teacher-trace KD + 0.25 Stage-2B pure on-policy forward-KL GKD, 0.30% body sign disagreement) from pre-SFT 0.5320 Q1_0 parent",
+    "stage2a_gsm807_exact_match": "340/807 (42.13%)",
+    "stage2b_gkd_gsm807_exact_match": "322/807 (39.90%)",
+    "three_way_gsm807_union": "441/807 (54.65%, incl. 29 items solved only by SWA)"
+  },
+  "verified_metrics": {
+    "hard_kl_4domain": 0.5383144203634607,
+    "native_logit_parity_max_abs": 0.0,
+    "groups_checked": 13436752,
+    "group_violations": 0,
+    "by_domain": {
+      "c4_val": {
+        "sink_kl": 0.5281895598563694,
+        "krylov_ppl": 32.16574198968747
+      },
+      "wikitext2_val": {
+        "sink_kl": 0.7258802715677277,
+        "krylov_ppl": 24.338639993530037
+      },
+      "gsm8k_val": {
+        "sink_kl": 0.4029362302628564
+      },
+      "mmlu_val": {
+        "sink_kl": 0.49625161976688936
+      }
+    },
+    "discrete_2048w_ppl": {
+      "c4_256w": 24.506450286682334,
+      "wt2_146w": 21.76900715641689
+    },
+    "gsm807_post_stage2_cap512": {
+      "num_correct": 340,
+      "num_questions": 807,
+      "exact_match_pct": 42.1314,
+      "num_capped": 43,
+      "capped_pct": 5.3284
+    },
+    "endpoint_associative_retrieval_reference": {
+      "passkey_kv_64items_exact_match": "64/64 (100.0% on both Stage-2A and Stage-2B endpoints)",
+      "c4_in_context_copy_top1_acc": 0.9217791411042945
+    }
+  }
+}

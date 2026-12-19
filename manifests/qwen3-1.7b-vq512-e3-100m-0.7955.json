@@ -1,0 +1,66 @@
+{
+  "release_tag": "v0.7955-qwen3-1.7b-vq512-e3-100m",
+  "problem_url": "https://rstation.ai/problems/post_training_quantization",
+  "artifact": {
+    "filename": "qwen3-1.7b-vq512-e3-100m-0.7955.safetensors",
+    "format": "vq512_row_quarot_v1",
+    "base_model": "Qwen/Qwen3-1.7B",
+    "file_size_bytes": 242483369,
+    "sha256": "46350aa79b2061d6d416f31e2d016b82b653e275e99efbd3e7423357d573164e",
+    "block_dim": 8,
+    "body_codebook_size": 512,
+    "vocab_size": 151669,
+    "vocab_k512_rows": 53248,
+    "rotation_basis": "quarot_absorbable",
+    "runtime_fwht_count": 2,
+    "down_fwht": false,
+    "tied_vocab": true,
+    "byte_census": {
+      "body_9bit_indices_bytes": 198180864,
+      "body_codebooks_bytes": 1605632,
+      "body_fp16_row_scales_bytes": 1146880,
+      "vocab_bytes": 40865785,
+      "norm_bytes": 495616,
+      "total_payload_bytes": 242294777,
+      "bytes_below_q1_0": 62375
+    },
+    "export_parity": {
+      "max_abs_body_and_vocab_weight_diff": 0.0,
+      "max_abs_logit_diff": 0.0
+    }
+  },
+  "lineage": {
+    "method": "Zero-SGD Kalman E1c initialization (4.2633 KL) + 100.66M warm 8D SimVQ joint distillation (0.8824 hot) + 16.78M WSD cooldown (117.44M cumulative tokens, pre-hysteresis baseline)",
+    "loader": "load_vq512_safetensors.py"
+  },
+  "verified_metrics": {
+    "hard_kl_4domain": 0.7955331843098346,
+    "active_codewords_min": 512,
+    "codebook_entropy_bits_mean": 8.967763571318157,
+    "by_domain": {
+      "c4_val": {
+        "sink_kl": 0.8202901981317565,
+        "krylov_ppl": 40.166797332694735
+      },
+      "wikitext2_val": {
+        "sink_kl": 0.9784875428915225,
+        "krylov_ppl": 27.30305192994078
+      },
+      "gsm8k_val": {
+        "sink_kl": 0.6432565416199255
+      },
+      "mmlu_val": {
+        "sink_kl": 0.7400984545961338
+      }
+    },
+    "associative_retrieval": {
+      "passkey_kv_64items_exact_match": 1.0,
+      "passkey_kv_mean_answer_nll": 0.020393739512655884,
+      "passkey_kv_mean_answer_kl": 0.030488264397718012,
+      "c4_in_context_copy_top1_acc": 0.9125766871165644,
+      "c4_copy_kl": 0.15063734842675733,
+      "c4_noncopy_kl": 0.8507348273210464,
+      "c4_copy_to_noncopy_kl_ratio": 0.1770673347194595
+    }
+  }
+}
