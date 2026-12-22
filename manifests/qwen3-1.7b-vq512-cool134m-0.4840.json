@@ -1,0 +1,101 @@
+{
+  "release_tag": "v0.4840-qwen3-1.7b-vq512-cool134m",
+  "problem_url": "https://rstation.ai/problems/post_training_quantization",
+  "artifact": {
+    "filename": "qwen3-1.7b-vq512-cool134m-0.4840.safetensors",
+    "format": "vq512_row_quarot_v1",
+    "base_model": "Qwen/Qwen3-1.7B",
+    "file_size_bytes": 242483369,
+    "sha256": "3da45d90acac528ae1b7f5c783b129b1dfe30dbd2b51ceb2897dd19eaf7e9c17",
+    "block_dim": 8,
+    "body_codebook_size": 512,
+    "vocab_size": 151669,
+    "vocab_k512_rows": 53248,
+    "rotation_basis": "quarot_absorbable",
+    "runtime_fwht_count": 2,
+    "down_fwht": false,
+    "tied_vocab": true,
+    "byte_census": {
+      "body_9bit_indices_bytes": 198180864,
+      "body_codebooks_bytes": 1605632,
+      "body_fp16_row_scales_bytes": 1146880,
+      "vocab_bytes": 40865785,
+      "norm_bytes": 495616,
+      "total_payload_bytes": 242294777,
+      "bytes_below_q1_0": 62375
+    },
+    "export_parity": {
+      "max_abs_body_and_vocab_weight_diff": 0.0,
+      "max_abs_logit_diff": 0.0
+    }
+  },
+  "lineage": {
+    "method": "Zero-SGD Kalman E1c initialization (4.2633 KL) + 1,107.3M warm 8D SimVQ joint distillation (5% Voronoi hysteresis, Tikhonov-Polar tau=0.044 on v/o/q, 0.5x decoupled continuous-fiber LR from 838.9M -> 0.5243 hot) + 134.22M 0.5x-fiber const-hysteresis WSD cooldown (1,241.5M cumulative tokens, zero train/eval overlap)",
+    "loader": "load_vq512_safetensors.py"
+  },
+  "verified_metrics": {
+    "hard_kl_4domain_canonical_128w": 0.4839632086399201,
+    "active_codewords_min": 512,
+    "codebook_entropy_bits_mean": 8.9749,
+    "vocab_subnormal_frac": 0.0,
+    "by_domain_canonical_128w": {
+      "c4_val": {
+        "sink_kl": 0.4824,
+        "krylov_ppl": 29.68
+      },
+      "wikitext2_val": {
+        "sink_kl": 0.6072,
+        "krylov_ppl": 20.14
+      },
+      "gsm8k_val": {
+        "sink_kl": 0.3743
+      },
+      "mmlu_val": {
+        "sink_kl": 0.4720,
+        "krylov_ppl": 6.39
+      }
+    },
+    "sealed_256w_one_shot_confirmation": {
+      "sealed_splits_sha256": "d53c064d836a823f4dce83c7d63c7b05874fdc624c4b98f3415473b2370de9b5",
+      "overlapping_windows_across_1p51b_train_tokens": 0,
+      "macro_hard_kl_vq512_0484": 0.5007232645405266,
+      "macro_hard_kl_bonsai_17b": 0.5259814503026058,
+      "macro_hard_kl_q10_3p4b": 0.534757141496169,
+      "paired_delta_vs_bonsai": {
+        "estimate": -0.02525818576207917,
+        "ci95": [-0.031801105944179474, -0.0189507402114583],
+        "rows_won": 152,
+        "n_rows": 256,
+        "p_two_sided": 0.0
+      },
+      "paired_delta_vs_q10_3p4b": {
+        "estimate": -0.0340338769556424,
+        "ci95": [-0.037887810979518294, -0.030295467131270046],
+        "rows_won": 223,
+        "n_rows": 256,
+        "p_two_sided": 0.0
+      }
+    },
+    "window_2048_ppl": {
+      "c4_ppl_256w": 23.00864261859734,
+      "wt2_ppl_146w": 21.0333946008406
+    },
+    "gsm807_pre_sft_cap512": {
+      "correct": 224,
+      "total": 807,
+      "accuracy_pct": 27.757125154894673,
+      "clean_stop_count": 762,
+      "capped_pct": 5.5762081784386615,
+      "median_tokens": 88
+    },
+    "associative_retrieval": {
+      "passkey_kv_64items_exact_match": 1.0,
+      "passkey_kv_mean_answer_nll": 0.003971604728576494,
+      "passkey_kv_mean_answer_kl": 0.008635481501187314,
+      "c4_in_context_copy_top1_acc": 0.9171779141104295,
+      "c4_copy_kl": 0.09299795825371485,
+      "c4_noncopy_kl": 0.4964754539538341,
+      "c4_copy_to_noncopy_kl_ratio": 0.18731632654363306
+    }
+  }
+}
