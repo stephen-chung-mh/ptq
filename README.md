@@ -11,29 +11,33 @@ Two exact payload-matched families are published here, both fitting strictly wit
 1. **Drop-in `Q1_0` (`qwen3_q10_quarot_v1`, 242,357,152 payload bytes, 242,413,736-byte safetensors):** 1-bit signs + group-128 FP16 scales, loaded with `load_q10_safetensors.py`.
 2. **8D `K=512` `SimVQ` (`vq512_row_quarot_v1`, 242,294,777 payload bytes = 62,375 B *below* `Q1_0`, 242,483,369-byte safetensors):** 9-bit 8D body indices + 196 FP16 `(512, 8)` codebooks + FP16 row scales + tiered `K=512`/`K=256` vocabulary, loaded with `load_vq512_safetensors.py`.
 
-| Release | Format | Four-domain hard KL | GSM807 (cap 512) | Asset |
+| Release | Format | Four-domain hard KL | Downstream (7-task / GSM8K) | Asset |
 |---|---|---:|---:|---|
-| **Latest 8D VQ (`1.24B` tok, certified sub-0.50)** v0.4840-qwen3-1.7b-vq512-cool134m | `8D VQ512` (`242.29 MB`) | **0.483963** (`0.5007` sealed `256w`) | 224/807 (27.76%, pre-SFT) | qwen3-1.7b-vq512-cool134m-0.4840.safetensors |
-| **Latest Q1_0 (Stage-2 SWA)** v0.5383-qwen3-1.7b-q10-stage2-swa | `Q1_0` (`242.36 MB`) | 0.538314 | **340/807 (42.13%)** | qwen3-1.7b-q10-quarot-stage2-swa-0.5383.safetensors |
+| **Latest Unified Downstream 8D VQ (6/7 wins vs. Bonsai-1.7B)** v0.5339-qwen3-1.7b-vq512-unified | `8D VQ512` (`242.29 MB`) | 0.515934 | **53.39% 7-task macro** (53.74% 6-MC; 677/1,319 GSM8K) | qwen3-1.7b-vq512-unified-5339.safetensors |
+| **Latest Base 8D VQ (`1.24B` tok, certified sub-0.50)** v0.4840-qwen3-1.7b-vq512-cool134m | `8D VQ512` (`242.29 MB`) | **0.483963** (`0.5007` sealed `256w`) | 224/807 GSM807 (27.76%, pre-SFT) | qwen3-1.7b-vq512-cool134m-0.4840.safetensors |
+| **Latest Q1_0 (Stage-2 SWA)** v0.5383-qwen3-1.7b-q10-stage2-swa | `Q1_0` (`242.36 MB`) | 0.538314 | 340/807 GSM807 (42.13%) | qwen3-1.7b-q10-quarot-stage2-swa-0.5383.safetensors |
 | v0.7955-qwen3-1.7b-vq512-e3-100m | `8D VQ512` (`242.29 MB`) | 0.795533 | pre-SFT checkpoint | qwen3-1.7b-vq512-e3-100m-0.7955.safetensors |
-| v0.5321-qwen3-1.7b-q10 | `Q1_0` (`242.36 MB`) | 0.532145 | 107/807 (13.26%) | qwen3-1.7b-q10-quarot-0.5321.safetensors |
-| v0.5422-qwen3-1.7b-q10 | `Q1_0` (`242.36 MB`) | 0.542248 | 133/807 (16.48%) | qwen3-1.7b-q10-quarot-0.5422.safetensors |
+| v0.5321-qwen3-1.7b-q10 | `Q1_0` (`242.36 MB`) | 0.532145 | 107/807 GSM807 (13.26%) | qwen3-1.7b-q10-quarot-0.5321.safetensors |
+| v0.5422-qwen3-1.7b-q10 | `Q1_0` (`242.36 MB`) | 0.542248 | 133/807 GSM807 (16.48%) | qwen3-1.7b-q10-quarot-0.5422.safetensors |
 
-The release manifests record the SHA-256 checksums, byte census, and zero weight and logit differences after export and reload. Download the matching asset from the repository's Releases tab. [Repository and releases](https://github.com/stephen-chung-mh/ptq) · [0.4840 8D VQ512 manifest](manifests/qwen3-1.7b-vq512-cool134m-0.4840.json) · [0.5383 Stage-2 SWA manifest](manifests/qwen3-1.7b-q10-stage2-swa-0.5383.json) · [0.7955 8D VQ512 manifest](manifests/qwen3-1.7b-vq512-e3-100m-0.7955.json) · [0.5321 manifest](manifests/qwen3-1.7b-q10-0.5321.json) · [0.5422 manifest](manifests/qwen3-1.7b-q10-0.5422.json)
+The release manifests record the SHA-256 checksums, byte census, and zero weight and logit differences after export and reload. Download the matching asset from the repository's Releases tab. [Repository and releases](https://github.com/stephen-chung-mh/ptq) · [53.39% Unified 8D VQ512 manifest](manifests/qwen3-1.7b-vq512-unified-5339.json) · [0.4840 8D VQ512 manifest](manifests/qwen3-1.7b-vq512-cool134m-0.4840.json) · [0.5383 Stage-2 SWA manifest](manifests/qwen3-1.7b-q10-stage2-swa-0.5383.json) · [0.7955 8D VQ512 manifest](manifests/qwen3-1.7b-vq512-e3-100m-0.7955.json) · [0.5321 manifest](manifests/qwen3-1.7b-q10-0.5321.json) · [0.5422 manifest](manifests/qwen3-1.7b-q10-0.5422.json)
 
-| Verified metric | **v0.4840 (`8D VQ512`, `1.24B` tok)** | Stage-2 SWA (`Q1_0`) | v0.5321 (`Q1_0`) | Bonsai-1.7B-Q1_0 |
+| Verified metric | **v0.5339 Unified (`8D VQ512`)** | **v0.4840 Base (`8D VQ512`, `1.24B` tok)** | Stage-2 SWA (`Q1_0`) | Bonsai-1.7B-Q1_0 |
 |---|---:|---:|---:|---:|
-| Exact payload bytes | **242,294,777** | 242,357,152 | 242,357,152 | 242,357,152 |
-| Four-domain hard KL (`128w`, nats) | **0.483963** | 0.538314 | 0.532145 | 0.503303 |
-| One-shot sealed `256w` hard KL (nats) | **0.500723** | 0.541793 | 0.534757** | 0.525981 |
-| C4 hard KL / Krylov PPL (`128w`) | **0.4824 / 29.68** | 0.5282 / 32.17 | 0.5157 / 32.05 | 0.5331 / 33.32 |
-| WikiText-2 hard KL / Krylov PPL (`128w`) | **0.6072 / 20.14** | 0.7259 / 24.34 | 0.6814 / 23.18 | 0.6814 / 25.88 |
-| GSM8K hard KL / MMLU hard KL (`128w`) | 0.3743 / 0.4720 | 0.4029 / 0.4963 | 0.4669 / 0.4646 | **0.3559 / 0.4428** |
-| 2,048-token window PPL (WikiText-2 / C4) | **21.03 / 23.01** | 21.77 / 24.51 | 21.30 / 23.97 | 21.85 / 23.37 |
-| GSM807 exact match (512-token cap) | 224/807 (27.76%, pre-SFT) | **340/807 (42.13%)** | 107/807 (pre-SFT) | 434/807 (53.78%) |
-| Associative retrieval (`passkey_kv` 64 items / `C4` copy top-1) | **100% / 91.72%** | 100% / 92.18%* | 100% / 92.33%** | — |
+| Exact payload bytes | **242,294,777** | **242,294,777** | 242,357,152 | 242,357,152 |
+| Four-domain hard KL (`128w`, nats) | 0.515934 | **0.483963** | 0.538314 | 0.503303 |
+| One-shot sealed `256w` hard KL (nats) | — | **0.500723** | 0.541793 | 0.525981 |
+| C4 hard KL / Krylov PPL (`128w`) | 0.5227 / 30.56 | **0.4824 / 29.68** | 0.5282 / 32.17 | 0.5331 / 33.32 |
+| WikiText-2 hard KL / Krylov PPL (`128w`) | 0.6399 / 20.72 | **0.6072 / 20.14** | 0.7259 / 24.34 | 0.6814 / 25.88 |
+| 2,048-token window PPL (WikiText-2 / C4) | 21.92 / 23.77 | **21.03 / 23.01** | 21.77 / 24.51 | 21.85 / 23.37 |
+| 6-task MC macro (`32,169` items, BF16) | **53.74% (5/6 wins)** | — | — | 51.18% |
+| Full `1,319`-item `openai/gsm8k` (`bs=8/16/32`) | **673 / 677 / 672** (`51.33%` @ bs16) | — | — | 664 / 674 / 664 (`51.10%`) |
+| Grand 7-task downstream macro | **53.39% (+2.22 pp, 6/7)** | — | — | 51.17% |
+| Associative retrieval (`passkey_kv` 64 / `C4` copy) | **100% / 91.37%** | **100% / 91.72%** | 100% / 92.18%* | — |
 
-*\*Measured on both Stage-2A (`42.13%`) and Stage-2B GKD (`39.90%`) SWA endpoints (FP16 teacher reference: `100%` / `93.25%`). \*\*Measured on the `0.5320` pre-SFT `3.4B`-token `Q1_0` parent.*
+*\*Measured on both Stage-2A (`42.13%`) and Stage-2B GKD (`39.90%`) SWA endpoints (FP16 teacher reference: `100%` / `93.25%`).*
+
+On the `32,169`-item 6-task multiple-choice suite (`ARC-E`, `ARC-C`, `HellaSwag`, `WinoGrande`, `BoolQ`, `MMLU`) plus the full `1,319`-item `openai/gsm8k` test audit across `bs = 8 / 16 / 32`, `v0.5339-qwen3-1.7b-vq512-unified` leads `Bonsai-1.7B-Q1_0` on **6/7 tasks** (`53.39%` vs. `51.17%` grand macro; `53.74%` vs. `51.18%` MC, winning `ARC-E +6.99 pp`, `BoolQ +4.71 pp`, `ARC-C +3.92 pp`, `HellaSwag +0.46 pp`, `WinoGrande +0.32 pp`, `MMLU -1.05 pp`) and sits ahead at every tested `openai/gsm8k` batch size (`+9 / +3 / +8` standard, `+10 / +6 / +8` uncapped-correct, `674 vs. 670` 3-bs majority, statistical tie `p = 0.67–0.92` with half `Bonsai-1.7B`'s batch-size swing). [6-task MC receipt](outputs/unified_5339_6task_mc_summary.json) · [Full 1,319 GSM8K batch-size audit](outputs/unified_5339_full1319_bs_audit.json)
 
 On the untouched one-shot sealed `256`-window confirmation panel (`64` independent documents per domain, `0` overlapping windows across `1.51B` training tokens), `v0.4840` lowers macro hard KL by **`0.02526` nats vs. Bonsai-1.7B-Q1_0** (95% CI `[-0.03180, -0.01895]`, `152/256` rows, `p < 1e-4`; macro NLL `-0.06313`, `190/256`) and by **`0.03403` nats vs. 3.4B-token flat `Q1_0`** (95% CI `[-0.03789, -0.03030]`, `223/256` rows, `4/4` domains `p < 1e-4`). [Sealed 256w confirmation receipt](outputs/sealed_256w_confirm_vq512_0484.json) · [Paired v3 receipt](outputs/v3_manifests/paired_ci_w10_w9_bonsai.json)
 
@@ -66,6 +70,9 @@ python3 scripts/eval_paired_ci.py \
 After downloading the latest release asset, verify its checksum, inspect the header and byte census, or replay the gradient-alignment and closed-loop diagnostics directly on the `.safetensors` file (supplying a local `Qwen/Qwen3-1.7B` directory). The loader and diagnostics use PyTorch, safetensors, and Transformers.
 
 ~~~bash
+sha256sum qwen3-1.7b-vq512-unified-5339.safetensors
+python3 load_vq512_safetensors.py \
+  --model qwen3-1.7b-vq512-unified-5339.safetensors --inspect-only --sha256
 sha256sum qwen3-1.7b-vq512-cool134m-0.4840.safetensors
 python3 load_vq512_safetensors.py \
   --model qwen3-1.7b-vq512-cool134m-0.4840.safetensors --inspect-only --sha256

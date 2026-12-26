@@ -1,0 +1,73 @@
+{
+  "protocol": "Full 1,319-item openai/gsm8k test set evaluated under identical greedy BF16 decoding (cap=512 tokens) across batch sizes bs=8, 16, 32.",
+  "candidate_sha256": "beb6748633be4f07e24b87493420c71d1faf30a6bd812b0916133a1083576d33",
+  "reference": "Bonsai-1.7B-Q1_0 (GGUF dequantized to BF16)",
+  "full1319_bs8": {
+    "cand_std": 673,
+    "bon_std": 664,
+    "lead_std": 9,
+    "only_cand": 177,
+    "only_bon": 168,
+    "mcnemar_p": 0.6667,
+    "cand_uok": 670,
+    "bon_uok": 660,
+    "lead_uok": 10,
+    "uok_only_cand": 177,
+    "uok_only_bon": 167,
+    "uok_mcnemar_p": 0.6276,
+    "cand_caps": 91,
+    "bon_caps": 51
+  },
+  "full1319_bs16": {
+    "cand_std": 677,
+    "bon_std": 674,
+    "lead_std": 3,
+    "only_cand": 179,
+    "only_bon": 176,
+    "mcnemar_p": 0.9155,
+    "cand_uok": 675,
+    "bon_uok": 669,
+    "lead_uok": 6,
+    "uok_only_cand": 179,
+    "uok_only_bon": 173,
+    "uok_mcnemar_p": 0.7899,
+    "cand_caps": 86,
+    "bon_caps": 47
+  },
+  "full1319_bs32": {
+    "cand_std": 672,
+    "bon_std": 664,
+    "lead_std": 8,
+    "only_cand": 177,
+    "only_bon": 169,
+    "mcnemar_p": 0.7067,
+    "cand_uok": 670,
+    "bon_uok": 662,
+    "lead_uok": 8,
+    "uok_only_cand": 176,
+    "uok_only_bon": 168,
+    "uok_mcnemar_p": 0.7059,
+    "cand_caps": 86,
+    "bon_caps": 55
+  },
+  "full1319_transition_16_to_8": {
+    "-1": {"-1": 152, "0": 24, "1": 0},
+    "0": {"-1": 15, "0": 938, "1": 11},
+    "1": {"-1": 1, "0": 12, "1": 166}
+  },
+  "full1319_transition_16_to_32": {
+    "-1": {"-1": 150, "0": 26, "1": 0},
+    "0": {"-1": 18, "0": 927, "1": 19},
+    "1": {"-1": 1, "0": 20, "1": 158}
+  },
+  "full1319_majority": {
+    "cand_maj": 674,
+    "bon_maj": 670,
+    "lead_maj": 4,
+    "only_cand": 177,
+    "only_bon": 173,
+    "mcnemar_p": 0.8726,
+    "cand_stable_all3": 1255,
+    "bon_stable_all3": 1265
+  }
+}

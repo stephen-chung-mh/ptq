@@ -1,0 +1,60 @@
+{
+  "protocol": "Zero-shot 6-task multiple-choice suite (32,169 total items) under identical BF16 log-likelihood evaluation.",
+  "candidate_sha256": "beb6748633be4f07e24b87493420c71d1faf30a6bd812b0916133a1083576d33",
+  "reference": "Bonsai-1.7B-Q1_0 (GGUF dequantized to BF16)",
+  "tasks": {
+    "arc_easy": {
+      "n": 2376,
+      "metric": "acc_norm",
+      "unified_5339": 0.664983164983165,
+      "bonsai_17b": 0.5951178451178452,
+      "delta": 0.0698653198653198,
+      "items_sha256": "f70dbc1535069bb612384cda6594da673f592aa40d0113a11d05172c3dc98056"
+    },
+    "arc_challenge": {
+      "n": 1172,
+      "metric": "acc_norm",
+      "unified_5339": 0.37372013651877134,
+      "bonsai_17b": 0.33447098976109213,
+      "delta": 0.03924914675767921,
+      "items_sha256": "3a222eccb4a7616d8eb9e79d8906b337ec89cc7c057ef2b0d08986f53e3848e2"
+    },
+    "hellaswag": {
+      "n": 10042,
+      "metric": "acc_norm",
+      "unified_5339": 0.4652459669388568,
+      "bonsai_17b": 0.4606652061342362,
+      "delta": 0.004580760804620599,
+      "items_sha256": "9ab10832880b7c476b8b783f83fb860dfaffc69d875eb82fa711ba25f8e66c56"
+    },
+    "winogrande": {
+      "n": 1267,
+      "metric": "acc",
+      "unified_5339": 0.5588003157063931,
+      "bonsai_17b": 0.5556432517758485,
+      "delta": 0.003157063930544572,
+      "items_sha256": "3f3ac8cf2b03a07693b1b0ece81927b9fda752a0eb297fe0fcd158a9b07cfdfe"
+    },
+    "boolq": {
+      "n": 3270,
+      "metric": "acc",
+      "unified_5339": 0.7574923547400612,
+      "bonsai_17b": 0.7103975535168195,
+      "delta": 0.04709480122324165,
+      "items_sha256": "b1c5462d29b4095c87b4b175ad9ed3ad81eeea2ef217e13457c2aea25b37100e"
+    },
+    "mmlu": {
+      "n": 14042,
+      "metric": "acc",
+      "unified_5339": 0.40414470873095,
+      "bonsai_17b": 0.4146845178749466,
+      "delta": -0.010539809143996592,
+      "items_sha256": "722349549212d3f5f712720ab47f93b03cfb1ad8a3dad5cfa7ce0655b0f43212"
+    }
+  },
+  "macro_6task_mc": {
+    "unified_5339": 0.5373977746030329,
+    "bonsai_17b": 0.5118298940301314,
+    "delta": 0.02556788057290151
+  }
+}

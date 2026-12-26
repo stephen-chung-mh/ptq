@@ -1,0 +1,127 @@
+{
+  "release_tag": "v0.5339-qwen3-1.7b-vq512-unified",
+  "problem_url": "https://rstation.ai/problems/post_training_quantization",
+  "artifact": {
+    "filename": "qwen3-1.7b-vq512-unified-5339.safetensors",
+    "format": "vq512_row_quarot_v1",
+    "base_model": "Qwen/Qwen3-1.7B",
+    "file_size_bytes": 242483225,
+    "sha256": "beb6748633be4f07e24b87493420c71d1faf30a6bd812b0916133a1083576d33",
+    "block_dim": 8,
+    "body_codebook_size": 512,
+    "vocab_size": 151669,
+    "vocab_k512_rows": 53248,
+    "rotation_basis": "quarot_absorbable",
+    "runtime_fwht_count": 2,
+    "down_fwht": false,
+    "tied_vocab": true,
+    "byte_census": {
+      "body_9bit_indices_bytes": 198180864,
+      "body_codebooks_bytes": 1605632,
+      "body_fp16_row_scales_bytes": 1146880,
+      "vocab_bytes": 40865785,
+      "norm_bytes": 495616,
+      "total_payload_bytes": 242294777,
+      "bytes_below_q1_0": 62375
+    },
+    "export_parity": {
+      "max_abs_body_and_vocab_weight_diff": 0.0,
+      "max_abs_logit_diff": 0.0
+    }
+  },
+  "lineage": {
+    "base_release": "v0.4840-qwen3-1.7b-vq512-cool134m",
+    "method": "Zero-overlap multi-task W_lat OCMD + KAT k=4 post-training on top of v0.4840 (8D K=512 SimVQ, 1.24B base tokens), followed by 100-step frozen-code multi-task symmetric quadratic log-ratio RLVR (seed=2034, prose_weight=0.10, cap_penalty=0.40, zero extra discrete code flips, zero extra payload bytes)",
+    "loader": "load_vq512_safetensors.py"
+  },
+  "verified_metrics": {
+    "hard_kl_4domain_canonical_128w": 0.5159342884975505,
+    "by_domain_canonical_128w": {
+      "c4_val": {
+        "sink_kl": 0.522694079986529,
+        "krylov_ppl": 30.560637867674966
+      },
+      "wikitext2_val": {
+        "sink_kl": 0.6398906234219488,
+        "krylov_ppl": 20.715550981170978
+      },
+      "gsm8k_val": {
+        "sink_kl": 0.3810823769738815
+      },
+      "mmlu_val": {
+        "sink_kl": 0.5200700736078429,
+        "krylov_ppl": 6.800866529686627
+      }
+    },
+    "window_2048_ppl": {
+      "c4_ppl_256w": 23.768534892745663,
+      "wt2_ppl_146w": 21.91628919107226
+    },
+    "associative_retrieval": {
+      "passkey_kv_64items_exact_match": 1.0,
+      "passkey_kv_mean_answer_nll": 0.001790060010534944,
+      "passkey_kv_mean_answer_kl": 0.010599869520774519,
+      "c4_in_context_copy_top1_acc": 0.9136546184738956,
+      "c4_copy_kl": 0.12126608077222245,
+      "c4_noncopy_kl": 0.5424436536612748,
+      "c4_copy_to_noncopy_kl_ratio": 0.2235551655065472
+    },
+    "downstream_7task_summary_vs_bonsai_17b": {
+      "grand_7task_macro_pct": 53.39,
+      "bonsai_17b_grand_7task_macro_pct": 51.17,
+      "macro_delta_pp": 2.22,
+      "tasks_ahead": "6/7",
+      "six_task_mc_32169_macro_pct": 53.74,
+      "bonsai_17b_six_task_mc_macro_pct": 51.18,
+      "six_task_mc_delta_pp": 2.56,
+      "six_task_mc_by_task_pct": {
+        "arc_easy_acc_norm": {
+          "unified_5339": 66.50,
+          "bonsai_17b": 59.51,
+          "delta_pp": 6.99,
+          "n": 2376
+        },
+        "arc_challenge_acc_norm": {
+          "unified_5339": 37.37,
+          "bonsai_17b": 33.45,
+          "delta_pp": 3.92,
+          "n": 1172
+        },
+        "hellaswag_acc_norm": {
+          "unified_5339": 46.52,
+          "bonsai_17b": 46.07,
+          "delta_pp": 0.46,
+          "n": 10042
+        },
+        "winogrande_acc": {
+          "unified_5339": 55.88,
+          "bonsai_17b": 55.56,
+          "delta_pp": 0.32,
+          "n": 1267
+        },
+        "boolq_acc": {
+          "unified_5339": 75.75,
+          "bonsai_17b": 71.04,
+          "delta_pp": 4.71,
+          "n": 3270
+        },
+        "mmlu_acc": {
+          "unified_5339": 40.41,
+          "bonsai_17b": 41.47,
+          "delta_pp": -1.05,
+          "n": 14042
+        }
+      },
+      "gsm8k_full1319_bf16_bs_audit": {
+        "bs8_standard": "673/1319 (51.02%) vs 664/1319 (50.34%), +9, McNemar p=0.6667",
+        "bs16_standard": "677/1319 (51.33%) vs 674/1319 (51.10%), +3, McNemar p=0.9155",
+        "bs32_standard": "672/1319 (50.95%) vs 664/1319 (50.34%), +8, McNemar p=0.7067",
+        "majority_3bs": "674/1319 vs 670/1319, +4, McNemar p=0.8726",
+        "bs8_uncapped_ok": "670 vs 660 (+10, p=0.6276)",
+        "bs16_uncapped_ok": "675 vs 669 (+6, p=0.7899)",
+        "bs32_uncapped_ok": "670 vs 662 (+8, p=0.7059)",
+        "gsm807_bs16": "419/807 (51.92%), 45 capped (5.58%), 54.86% clean-stop accuracy"
+      }
+    }
+  }
+}
